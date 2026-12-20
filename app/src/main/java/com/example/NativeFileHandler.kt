@@ -1,0 +1,173 @@
+package com.example
+
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import android.webkit.MimeTypeMap
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.IOException
+
+object NativeFileHandler {
+
+  private const val MAX_FILENAME_LENGTH = 120
+  private val FORBIDDEN_CHARS = Regex("[\\\\/:*?\"<>|\\x00-\\x1F]")
+
+  fun sanitizeFilename(rawName: String): String {
+    val base = rawName.substringAfterLast('/').substringAfterLast('\\')
+    var cleaned = FORBIDDEN_CHARS.replace(base, "_").replace("..", "_").trim().trimStart('.')
+    if (cleaned.isBlank()) cleaned = "file.txt"
+    if (cleaned.length > MAX_FILENAME_LENGTH) {
+      val dot = cleaned.lastIndexOf('.')
+      cleaned = if (dot > 0 && cleaned.length - dot <= 12) {
+        val ext = cleaned.substring(dot)
+        cleaned.substring(0, MAX_FILENAME_LENGTH - ext.length) + ext
+      } else {
+        cleaned.substring(0, MAX_FILENAME_LENGTH)
+      }
+    }
+    return cleaned
+  }
+
+  fun resolveMimeType(filename: String, requestedMime: String?): String {
+    val cleanMime = requestedMime?.substringBefore(';')?.trim()?.lowercase()
+    if (!cleanMime.isNullOrBlank() && cleanMime != "application/octet-stream") {
+      return cleanMime
+    }
+    val ext = filename.substringAfterLast('.', "").lowercase()
+    if (ext.isNotEmpty()) {
+      when (ext) {
+        "md" -> return "text/markdown"
+        "csv" -> return "text/csv"
+        "json" -> return "application/json"
+        "svg" -> return "image/svg+xml"
+        "html", "htm" -> return "text/html"
+        "js" -> return "text/javascript"
+        "css" -> return "text/css"
+        "py" -> return "text/x-python"
+        "txt" -> return "text/plain"
+      }
+      MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
+    }
+    return "application/octet-stream"
+  }
+
+  fun saveOrShareBase64File(
+    context: Context,
+    rawFilename: String,
+    requestedMime: String?,
+    base64Data: String
+  ) {
+    val filename = sanitizeFilename(rawFilename)
+    val mimeType = resolveMimeType(filename, requestedMime)
+    val bytes = try {
+      Base64.decode(base64Data, Base64.DEFAULT)
+    } catch (_: IllegalArgumentException) {
+      Toast.makeText(context, R.string.download_error, Toast.LENGTH_SHORT).show()
+      return
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val saved = saveToMediaStoreDownloads(context, filename, mimeType, bytes)
+      if (saved) {
+        Toast.makeText(
+          context,
+          context.getString(R.string.download_saved, filename),
+          Toast.LENGTH_SHORT
+        ).show()
+        return
+      }
+    }
+
+    shareViaCacheFile(context, filename, mimeType, bytes)
+  }
+
+  private fun saveToMediaStoreDownloads(
+    context: Context,
+    filename: String,
+    mimeType: String,
+    bytes: ByteArray
+  ): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+      put(MediaStore.Downloads.DISPLAY_NAME, filename)
+      put(MediaStore.Downloads.MIME_TYPE, mimeType)
+      put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+      put(MediaStore.Downloads.IS_PENDING, 1)
+    }
+
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+    return try {
+      resolver.openOutputStream(uri)?.use { stream ->
+        stream.write(bytes)
+        stream.flush()
+      } ?: throw IOException("Failed to open output stream")
+
+      values.clear()
+      values.put(MediaStore.Downloads.IS_PENDING, 0)
+      resolver.update(uri, values, null, null)
+      true
+    } catch (_: Exception) {
+      resolver.delete(uri, null, null)
+      false
+    }
+  }
+
+  private fun shareViaCacheFile(
+    context: Context,
+    filename: String,
+    mimeType: String,
+    bytes: ByteArray
+  ) {
+    try {
+      val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+      val file = File(dir, filename)
+      file.writeBytes(bytes)
+
+      val uri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        file
+      )
+
+      val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TITLE, filename)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      val chooser = Intent.createChooser(shareIntent, context.getString(R.string.share_file_title))
+      chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(chooser)
+    } catch (_: Exception) {
+      Toast.makeText(context, R.string.download_error, Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  fun openExternalUrl(context: Context, urlString: String) {
+    val uri = try {
+      Uri.parse(urlString)
+    } catch (_: Exception) {
+      return
+    }
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "https" && scheme != "http") return
+
+    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+      addCategory(Intent.CATEGORY_BROWSABLE)
+    }
+    try {
+      context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+      Toast.makeText(context, R.string.open_link_error, Toast.LENGTH_SHORT).show()
+    }
+  }
+}

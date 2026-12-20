@@ -1,0 +1,5 @@
+{
+  "name": "base",
+  "description": "Терминальный чат-клиент для OpenAI-совместимых API: файлы, веб-поиск, MCP. Только тёмная тема.",
+  "requestFramePermissions": []
+}
