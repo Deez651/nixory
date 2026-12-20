@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 270" width="960" height="270" shape-rendering="crispEdges">
+  <rect width="960" height="270" fill="#0b0b0a"/>
+  <rect x="16" y="16" width="928" height="238" fill="none" stroke="#242422" stroke-width="1"/>
+  <!-- Corner accent ticks -->
+  <path d="M16 32V16H32 M928 16H944V32 M944 238V254H928 M32 254H16V238" fill="none" stroke="#ff6b35" stroke-width="2"/>
+  <!-- Top status strip -->
+  <line x1="16" y1="42" x2="944" y2="42" stroke="#242422" stroke-width="1"/>
+  <text x="32" y="33" fill="#ff6b35" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">&#x273B;</text>
+  <text x="48" y="33" fill="#e9e7e2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="600">base</text>
+  <rect x="82" y="22" width="7" height="13" fill="#ff6b35">
+    <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.49;0.5;0.99;1" dur="1.1s" repeatCount="indefinite"/>
+  </rect>
+  <text x="928" y="33" text-anchor="end" fill="#75726b" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11">ANDROID / WEBVIEW / NO-CORS / DARK-ONLY</text>
+
+  <!-- Exact pixel-art BASE logo -->
+  <rect x="48" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="64" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="80" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="96" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="112" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="176" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="192" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="208" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="224" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="288" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="304" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="320" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="336" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="352" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="384" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="400" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="416" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="432" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="448" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="464" y="52" width="16" height="16" fill="#ff6b35"/>
+  <rect x="48" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="64" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="80" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="96" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="112" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="128" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="160" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="176" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="192" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="208" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="224" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="240" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="272" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="288" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="304" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="320" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="336" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="352" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="368" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="384" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="400" y="68" width="16" height="16" fill="#ff6b35"/>
+  <rect x="416" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="432" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="448" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="464" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="480" y="68" width="16" height="16" fill="#5a260f"/>
+  <rect x="48" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="64" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="80" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="96" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="112" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="128" y="84" width="16" height="16" fill="#5a260f"/>
+  <rect x="144" y="84" width="16" height="16" fill="#5a260f"/>
+  <rect x="160" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="176" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="192" y="84" width="16" height="16" fill="#5a260f"/>
+  <rect x="224" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="240" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="256" y="84" width="16" height="16" fill="#5a260f"/>
+  <rect x="288" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="304" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="320" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="336" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="384" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="400" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="416" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="432" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="448" y="84" width="16" height="16" fill="#ff6b35"/>
+  <rect x="48" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="64" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="80" y="100" width="16" height="16" fill="#5a260f"/>
+  <rect x="96" y="100" width="16" height="16" fill="#5a260f"/>
+  <rect x="112" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="128" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="160" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="176" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="192" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="208" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="224" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="240" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="256" y="100" width="16" height="16" fill="#5a260f"/>
+  <rect x="304" y="100" width="16" height="16" fill="#5a260f"/>
+  <rect x="320" y="100" width="16" height="16" fill="#5a260f"/>
+  <rect x="336" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="352" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="384" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="400" y="100" width="16" height="16" fill="#ff6b35"/>
+  <rect x="416" y="100" width="16" height="16" fill="#5a260f"/>
+  <rect x="432" y="100" width="16" height="16" fill="#5a260f"/>
+  <rect x="448" y="100" width="16" height="16" fill="#5a260f"/>
+  <rect x="464" y="100" width="16" height="16" fill="#5a260f"/>
+  <rect x="48" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="64" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="80" y="116" width="16" height="16" fill="#5a260f"/>
+  <rect x="112" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="128" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="144" y="116" width="16" height="16" fill="#5a260f"/>
+  <rect x="160" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="176" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="192" y="116" width="16" height="16" fill="#5a260f"/>
+  <rect x="208" y="116" width="16" height="16" fill="#5a260f"/>
+  <rect x="224" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="240" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="256" y="116" width="16" height="16" fill="#5a260f"/>
+  <rect x="336" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="352" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="368" y="116" width="16" height="16" fill="#5a260f"/>
+  <rect x="384" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="400" y="116" width="16" height="16" fill="#ff6b35"/>
+  <rect x="416" y="116" width="16" height="16" fill="#5a260f"/>
+  <rect x="48" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="64" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="80" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="96" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="112" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="128" y="132" width="16" height="16" fill="#5a260f"/>
+  <rect x="144" y="132" width="16" height="16" fill="#5a260f"/>
+  <rect x="160" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="176" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="192" y="132" width="16" height="16" fill="#5a260f"/>
+  <rect x="224" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="240" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="256" y="132" width="16" height="16" fill="#5a260f"/>
+  <rect x="272" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="288" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="304" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="320" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="336" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="352" y="132" width="16" height="16" fill="#5a260f"/>
+  <rect x="368" y="132" width="16" height="16" fill="#5a260f"/>
+  <rect x="384" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="400" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="416" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="432" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="448" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="464" y="132" width="16" height="16" fill="#ff6b35"/>
+  <rect x="64" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="80" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="96" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="112" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="128" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="176" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="192" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="240" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="256" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="288" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="304" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="320" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="336" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="352" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="400" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="416" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="432" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="448" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="464" y="148" width="16" height="16" fill="#5a260f"/>
+  <rect x="480" y="148" width="16" height="16" fill="#5a260f"/>
+
+  <!-- Right-side terminal spec card -->
+  <rect x="540" y="64" width="372" height="122" fill="#121211" stroke="#ff6b35" stroke-width="1"/>
+  <text x="558" y="88" fill="#ff6b35" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13">&#x273B;</text>
+  <text x="576" y="88" fill="#e9e7e2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13">built for <tspan font-weight="700" fill="#ffffff">nixory</tspan></text>
+  <line x1="558" y1="100" x2="894" y2="100" stroke="#242422" stroke-width="1"/>
+  <text x="558" y="122" fill="#75726b" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">endpoint</text>
+  <text x="646" y="122" fill="#e9e7e2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">nixoryabuse.eu.cc/v1</text>
+  <text x="558" y="143" fill="#75726b" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">transport</text>
+  <text x="646" y="143" fill="#8fd18a" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">native OkHttp SSE</text>
+  <text x="558" y="164" fill="#75726b" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">package</text>
+  <text x="646" y="164" fill="#e9e7e2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">com.base.chat</text>
+
+  <!-- Subtitle & prompt line -->
+  <text x="48" y="198" fill="#75726b" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13">minimalist terminal chat client for OpenAI-compatible APIs</text>
+
+  <line x1="16" y1="220" x2="944" y2="220" stroke="#242422" stroke-width="1"/>
+  <text x="32" y="241" fill="#ff6b35" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">&gt;</text>
+  <text x="48" y="241" fill="#b3b0a9" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">no gradients. no blur. no telemetry. just tokens.</text>
+  <rect x="415" y="230" width="7" height="13" fill="#ff6b35">
+    <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.49;0.5;0.99;1" dur="1.0s" repeatCount="indefinite"/>
+  </rect>
+  <text x="928" y="241" text-anchor="end" fill="#8fd18a" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11">&#x25CF; ready</text>
+</svg>
