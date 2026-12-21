@@ -645,20 +645,41 @@ function splitThink(text) {
 const MIME = { html: 'text/html', htm: 'text/html', svg: 'image/svg+xml', json: 'application/json', csv: 'text/csv', md: 'text/markdown', txt: 'text/plain', js: 'text/javascript', css: 'text/css', xml: 'application/xml', py: 'text/x-python' };
 const LANG_EXT = { javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts', python: 'py', py: 'py', html: 'html', css: 'css', json: 'json', bash: 'sh', sh: 'sh', shell: 'sh', markdown: 'md', md: 'md', sql: 'sql', yaml: 'yml', yml: 'yml', xml: 'xml', java: 'java', cpp: 'cpp', c: 'c', csharp: 'cs', go: 'go', rust: 'rs', php: 'php', ruby: 'rb', csv: 'csv', svg: 'svg', jsx: 'jsx', tsx: 'tsx', kotlin: 'kt', swift: 'swift' };
 
+window.__baseDownloadEvent = function (msg) {
+  if (!msg) return;
+  note(msg.message || (msg.ok ? 'сохранено' : 'не удалось сохранить файл'));
+};
 function downloadText(name, content) {
   const ext = extOf(name);
-  const blob = new Blob([ext === 'csv' ? '\ufeff' + content : content], { type: (MIME[ext] || 'text/plain') + ';charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  const mime = MIME[ext] || 'text/plain';
+  const payload = ext === 'csv' ? '\ufeff' + String(content ?? '') : String(content ?? '');
+  if (window.BaseFiles && window.BaseFiles.available()) {
+    note('сохранение: ' + name);
+    const sent = window.BaseFiles.saveText(name, payload, mime);
+    if (!sent) note('не удалось сохранить файл');
+    return;
+  }
+  try {
+    const blob = new Blob([payload], { type: mime + ';charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    note('скачивание: ' + name);
+  } catch (e) {
+    note('не удалось скачать файл');
+  }
 }
 function previewText(name, content) {
-  $('#pvName').textContent = 'просмотр: ' + name;
-  $('#pvFrame').srcdoc = extOf(name) === 'svg'
-    ? '<!DOCTYPE html><html><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fff">' + content + '</body></html>'
-    : content;
-  $('#pvDl').onclick = () => downloadText(name, content);
-  $('#preview').classList.add('open');
+  try {
+    $('#pvName').textContent = 'просмотр: ' + name;
+    $('#pvFrame').srcdoc = extOf(name) === 'svg'
+      ? '<!DOCTYPE html><html><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fff">' + content + '</body></html>'
+      : content;
+    $('#pvDl').onclick = () => downloadText(name, content);
+    $('#preview').classList.add('open');
+  } catch (e) {
+    note('не удалось открыть просмотр');
+  }
 }
 function closePreview() { $('#preview').classList.remove('open'); $('#pvFrame').srcdoc = ''; }
 function copyText(t) { navigator.clipboard.writeText(t).then(() => note('скопировано')).catch(() => note('не удалось скопировать')); }

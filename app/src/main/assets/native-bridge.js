@@ -66,6 +66,12 @@
       return;
     }
     if (!msg) return;
+    if (msg.type === 'download_result') {
+      if (typeof window.__baseDownloadEvent === 'function') {
+        try { window.__baseDownloadEvent(msg); } catch (e) {}
+      }
+      return;
+    }
     if (
       msg.type === 'auth_state' ||
       msg.type === 'auth_cancelled' ||
@@ -334,10 +340,19 @@
     }, 1500);
   };
 
+  function reportDownloadError(msg) {
+    if (typeof window.__baseDownloadEvent === 'function') {
+      try { window.__baseDownloadEvent({ type: 'download_result', ok: false, message: msg }); } catch (e) {}
+    }
+  }
+
   function sendDownload(filename, dataUrl, mimeType) {
     attachListener();
     var bridge = getBridge();
-    if (!bridge) return false;
+    if (!bridge) {
+      reportDownloadError('мост скачивания недоступен');
+      return false;
+    }
     var comma = dataUrl.indexOf(',');
     var base64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
     var inferredMime = mimeType || '';
@@ -355,6 +370,7 @@
       }));
       return true;
     } catch (e) {
+      reportDownloadError('ошибка передачи файла');
       return false;
     }
   }
@@ -427,6 +443,18 @@
       return false;
     }
   }
+
+  window.BaseFiles = {
+    available: function () { return !!getBridge(); },
+    saveText: function (filename, content, mimeType) {
+      return postCloud({
+        type: 'download_text',
+        filename: filename || 'file.txt',
+        mimeType: mimeType || 'text/plain',
+        content: String(content == null ? '' : content)
+      });
+    }
+  };
 
   window.BaseCloud = {
     available: function () { return !!getBridge(); },

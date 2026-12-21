@@ -301,14 +301,26 @@ class MainActivity : ComponentActivity() {
     when (json.optString("type")) {
       "http_start" -> httpClient.startRequest(json)
       "http_abort" -> httpClient.abortRequest(json.optString("id"))
+      "download_text" -> {
+        val filename = json.optString("filename", "file.txt")
+        val mimeType = json.optString("mimeType", "text/plain")
+        val content = json.optString("content", "")
+        mainHandler.post {
+          val res = NativeFileHandler.saveOrShareTextFile(this, filename, mimeType, content)
+          postDownloadResult(res)
+        }
+      }
       "download" -> {
         val filename = json.optString("filename", "file.txt")
         val mimeType = json.optString("mimeType", "application/octet-stream")
         val base64 = json.optString("base64", "")
         if (base64.isNotEmpty()) {
           mainHandler.post {
-            NativeFileHandler.saveOrShareBase64File(this, filename, mimeType, base64)
+            val res = NativeFileHandler.saveOrShareBase64File(this, filename, mimeType, base64)
+            postDownloadResult(res)
           }
+        } else {
+          postDownloadResult(NativeFileHandler.FileActionResult(false, getString(R.string.download_error)))
         }
       }
       "auth_status" -> cloudSync.emitAuthState(replayChats = true)
@@ -322,6 +334,22 @@ class MainActivity : ComponentActivity() {
         if (chatId.isNotEmpty()) cloudSync.deleteChat(chatId)
       }
       "cloud_clear_chats" -> cloudSync.clearAllChats()
+    }
+  }
+
+  private fun postDownloadResult(res: NativeFileHandler.FileActionResult) {
+    mainHandler.post {
+      try {
+        bridgeReplyProxy?.postMessage(
+          JSONObject().apply {
+            put("type", "download_result")
+            put("ok", res.ok)
+            put("message", res.message)
+          }.toString()
+        )
+      } catch (_: IllegalStateException) {
+        // WebView detached
+      }
     }
   }
 

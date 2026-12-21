@@ -17,6 +17,8 @@ import java.io.IOException
 
 object NativeFileHandler {
 
+  data class FileActionResult(val ok: Boolean, val message: String)
+
   private const val MAX_FILENAME_LENGTH = 120
   private val FORBIDDEN_CHARS = Regex("[\\\\/:*?\"<>|\\x00-\\x1F]")
 
@@ -59,34 +61,54 @@ object NativeFileHandler {
     return "application/octet-stream"
   }
 
+  fun saveOrShareTextFile(
+    context: Context,
+    rawFilename: String,
+    requestedMime: String?,
+    content: String
+  ): FileActionResult {
+    val filename = sanitizeFilename(rawFilename)
+    val mimeType = resolveMimeType(filename, requestedMime)
+    val bytes = content.toByteArray(Charsets.UTF_8)
+    return saveOrShareBytes(context, filename, mimeType, bytes)
+  }
+
   fun saveOrShareBase64File(
     context: Context,
     rawFilename: String,
     requestedMime: String?,
     base64Data: String
-  ) {
+  ): FileActionResult {
     val filename = sanitizeFilename(rawFilename)
     val mimeType = resolveMimeType(filename, requestedMime)
     val bytes = try {
       Base64.decode(base64Data, Base64.DEFAULT)
     } catch (_: IllegalArgumentException) {
-      Toast.makeText(context, R.string.download_error, Toast.LENGTH_SHORT).show()
-      return
+      val msg = context.getString(R.string.download_error)
+      Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+      return FileActionResult(false, msg)
     }
+    return saveOrShareBytes(context, filename, mimeType, bytes)
+  }
 
+  private fun saveOrShareBytes(
+    context: Context,
+    filename: String,
+    mimeType: String,
+    bytes: ByteArray
+  ): FileActionResult {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       val saved = saveToMediaStoreDownloads(context, filename, mimeType, bytes)
+        || (mimeType != "application/octet-stream" &&
+          saveToMediaStoreDownloads(context, filename, "application/octet-stream", bytes))
       if (saved) {
-        Toast.makeText(
-          context,
-          context.getString(R.string.download_saved, filename),
-          Toast.LENGTH_SHORT
-        ).show()
-        return
+        val msg = context.getString(R.string.download_saved, filename)
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        return FileActionResult(true, msg)
       }
     }
 
-    shareViaCacheFile(context, filename, mimeType, bytes)
+    return shareViaCacheFile(context, filename, mimeType, bytes)
   }
 
   private fun saveToMediaStoreDownloads(
@@ -104,7 +126,12 @@ object NativeFileHandler {
       put(MediaStore.Downloads.IS_PENDING, 1)
     }
 
-    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+    val uri = try {
+      resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+    } catch (_: Exception) {
+      null
+    } ?: return false
+
     return try {
       resolver.openOutputStream(uri)?.use { stream ->
         stream.write(bytes)
@@ -116,7 +143,11 @@ object NativeFileHandler {
       resolver.update(uri, values, null, null)
       true
     } catch (_: Exception) {
-      resolver.delete(uri, null, null)
+      try {
+        resolver.delete(uri, null, null)
+      } catch (_: Exception) {
+        // Ignore cleanup failure
+      }
       false
     }
   }
@@ -126,8 +157,8 @@ object NativeFileHandler {
     filename: String,
     mimeType: String,
     bytes: ByteArray
-  ) {
-    try {
+  ): FileActionResult {
+    return try {
       val dir = File(context.cacheDir, "shared").apply { mkdirs() }
       val file = File(dir, filename)
       file.writeBytes(bytes)
@@ -147,8 +178,11 @@ object NativeFileHandler {
       val chooser = Intent.createChooser(shareIntent, context.getString(R.string.share_file_title))
       chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       context.startActivity(chooser)
-    } catch (_: Exception) {
-      Toast.makeText(context, R.string.download_error, Toast.LENGTH_SHORT).show()
+      FileActionResult(true, "файл передан: $filename")
+    } catch (e: Exception) {
+      val msg = context.getString(R.string.download_error)
+      Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+      FileActionResult(false, e.localizedMessage?.takeIf { it.isNotBlank() }?.let { "$msg: $it" } ?: msg)
     }
   }
 
