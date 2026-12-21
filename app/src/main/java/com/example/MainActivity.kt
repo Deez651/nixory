@@ -115,12 +115,6 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun saveText(filename: String?, content: String?, mimeType: String?): String {
-      if (!isAppPageActive) {
-        return JSONObject().apply {
-          put("ok", false)
-          put("message", getString(R.string.download_error))
-        }.toString()
-      }
       val safeContent = content ?: ""
       if (safeContent.length > MAX_DIRECT_TEXT_CHARS) {
         val err = NativeFileHandler.FileActionResult(false, "файл слишком большой")
@@ -138,7 +132,17 @@ class MainActivity : ComponentActivity() {
         mimeType,
         safeContent
       )
-      mainHandler.post { savePreparedFile(prepared) }
+      mainHandler.post {
+        val curUrl = webView.url
+        if (curUrl == null || curUrl.startsWith(APP_ORIGIN)) {
+          isAppPageActive = true
+          savePreparedFile(prepared)
+        } else {
+          val err = NativeFileHandler.FileActionResult(false, getString(R.string.download_error))
+          Toast.makeText(this@MainActivity, err.message, Toast.LENGTH_SHORT).show()
+          postDownloadResult(err)
+        }
+      }
       return JSONObject().apply {
         put("ok", true)
         put("pending", true)

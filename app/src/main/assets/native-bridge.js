@@ -439,9 +439,6 @@
           var u = new URL(raw, location.href);
           if (u.hostname === 'appassets.androidplatform.net' && u.pathname !== '/assets/index.html') {
             e.preventDefault();
-            if (typeof window.__baseDownloadEvent === 'function') {
-              window.__baseDownloadEvent({ type: 'download_result', ok: false, message: 'нажмите «скачать» на карточке файла' });
-            }
           }
         } catch (err) {}
       }
