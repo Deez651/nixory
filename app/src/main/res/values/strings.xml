@@ -5,5 +5,6 @@
     <string name="share_file_title">Поделиться файлом</string>
     <string name="open_link_error">Не удалось открыть ссылку</string>
     <string name="file_chooser_title">Выбрать файлы</string>
+    <string name="internal_link_error">Нажмите «скачать» на карточке файла</string>
     <string name="webview_title">base</string>
 </resources>

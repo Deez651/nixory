@@ -653,6 +653,19 @@ function downloadText(name, content) {
   const ext = extOf(name);
   const mime = MIME[ext] || 'text/plain';
   const payload = ext === 'csv' ? '\ufeff' + String(content ?? '') : String(content ?? '');
+  if (window.BaseNativeFiles && typeof window.BaseNativeFiles.saveText === 'function') {
+    note('сохранение: ' + name);
+    try {
+      const raw = window.BaseNativeFiles.saveText(String(name || 'file.txt'), payload, mime);
+      if (raw) {
+        const res = JSON.parse(raw);
+        if (res && res.ok === false) note(res.message || 'не удалось сохранить файл');
+      }
+      return;
+    } catch (e) {
+      // fall through to WebMessage bridge below
+    }
+  }
   if (window.BaseFiles && window.BaseFiles.available()) {
     note('сохранение: ' + name);
     const sent = window.BaseFiles.saveText(name, payload, mime);
@@ -773,7 +786,28 @@ function renderContent(container, text, live) {
   const { src, files } = parseFileBlocks(text, live);
   container.innerHTML = mdToHtml(src);
   container.querySelectorAll('[data-file]').forEach(ph => { const f = files[+ph.dataset.file]; f ? ph.replaceWith(fileCard(f)) : ph.remove(); });
-  container.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+  container.querySelectorAll('a').forEach(a => {
+    const rawHref = (a.getAttribute('href') || '').trim();
+    if (!rawHref || rawHref.startsWith('#')) return;
+    let parsed = null;
+    try { parsed = new URL(rawHref, location.href); } catch (e) {}
+    const isAppHost = parsed && (parsed.hostname === 'appassets.androidplatform.net' || parsed.origin === location.origin);
+    const isExternal = parsed && (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !isAppHost;
+    if (isExternal) {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      return;
+    }
+    a.removeAttribute('target');
+    a.onclick = e => {
+      e.preventDefault();
+      let targetName = '';
+      try { targetName = decodeURIComponent(rawHref.split(/[?#]/)[0].split('/').pop() || '').toLowerCase(); } catch (_) { targetName = (rawHref.split(/[?#]/)[0].split('/').pop() || '').toLowerCase(); }
+      const match = targetName && files.find(f => f.done && (f.name || '').toLowerCase().split('/').pop() === targetName);
+      if (match) downloadText(match.name, match.body);
+      else note('нажмите «скачать» на карточке файла');
+    };
+  });
   container.querySelectorAll('pre > code').forEach(code => {
     const cls = [...code.classList].find(c => c.startsWith('language-'));
     const lang = cls ? cls.slice(9) : '';

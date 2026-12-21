@@ -3,6 +3,7 @@ package com.example
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -18,6 +20,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -32,15 +35,21 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
 
   companion object {
-    private const val APP_HOST = "appassets.androidplatform.net"
+    private const val APP_HOST = NativeFileHandler.APP_HOST
     private const val APP_ORIGIN = "https://$APP_HOST"
-    private const val APP_URL = "$APP_ORIGIN/assets/index.html"
+    private const val APP_PATH = "/assets/index.html"
+    private const val APP_URL = "$APP_ORIGIN$APP_PATH"
     private const val BRIDGE_NAME = "BaseBridge"
+    private const val DIRECT_FILES_NAME = "BaseNativeFiles"
+    private const val MAX_DIRECT_TEXT_CHARS = 20_000_000
   }
 
   private val mainHandler = Handler(Looper.getMainLooper())
@@ -51,7 +60,11 @@ class MainActivity : ComponentActivity() {
   @Volatile
   private var bridgeReplyProxy: JavaScriptReplyProxy? = null
 
+  @Volatile
+  private var isAppPageActive: Boolean = false
+
   private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+  private var pendingSaveFile: NativeFileHandler.PreparedFile? = null
 
   private val filePickerLauncher =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -75,6 +88,64 @@ class MainActivity : ComponentActivity() {
       }
       callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
     }
+
+  private val createDocumentLauncher =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      val prepared = pendingSaveFile ?: return@registerForActivityResult
+      pendingSaveFile = null
+
+      val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
+      if (uri == null) {
+        postDownloadResult(NativeFileHandler.FileActionResult(false, "сохранение отменено"))
+        return@registerForActivityResult
+      }
+
+      lifecycleScope.launch {
+        val saveRes = withContext(Dispatchers.IO) {
+          NativeFileHandler.writeBytesToUri(this@MainActivity, uri, prepared.filename, prepared.bytes)
+        }
+        Toast.makeText(this@MainActivity, saveRes.message, Toast.LENGTH_SHORT).show()
+        postDownloadResult(saveRes)
+      }
+    }
+
+  private inner class NativeFilesInterface {
+    @JavascriptInterface
+    fun available(): Boolean = true
+
+    @JavascriptInterface
+    fun saveText(filename: String?, content: String?, mimeType: String?): String {
+      if (!isAppPageActive) {
+        return JSONObject().apply {
+          put("ok", false)
+          put("message", getString(R.string.download_error))
+        }.toString()
+      }
+      val safeContent = content ?: ""
+      if (safeContent.length > MAX_DIRECT_TEXT_CHARS) {
+        val err = NativeFileHandler.FileActionResult(false, "файл слишком большой")
+        mainHandler.post {
+          Toast.makeText(this@MainActivity, err.message, Toast.LENGTH_SHORT).show()
+          postDownloadResult(err)
+        }
+        return JSONObject().apply {
+          put("ok", false)
+          put("message", err.message)
+        }.toString()
+      }
+      val prepared = NativeFileHandler.prepareTextFile(
+        filename ?: "file.txt",
+        mimeType,
+        safeContent
+      )
+      mainHandler.post { savePreparedFile(prepared) }
+      return JSONObject().apply {
+        put("ok", true)
+        put("pending", true)
+        put("message", "сохранение: ${prepared.filename}")
+      }.toString()
+    }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -157,6 +228,7 @@ class MainActivity : ComponentActivity() {
     if (savedInstanceState != null) {
       webView.restoreState(savedInstanceState)
     } else {
+      isAppPageActive = true
       webView.loadUrl(APP_URL)
     }
   }
@@ -192,6 +264,8 @@ class MainActivity : ComponentActivity() {
       }
     }
 
+    view.addJavascriptInterface(NativeFilesInterface(), DIRECT_FILES_NAME)
+
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
       WebViewCompat.addWebMessageListener(
         view,
@@ -213,6 +287,11 @@ class MainActivity : ComponentActivity() {
     }
 
     view.webViewClient = object : WebViewClient() {
+      override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+        super.onPageStarted(view, url, favicon)
+        isAppPageActive = url != null && url.startsWith(APP_ORIGIN)
+      }
+
       override fun shouldInterceptRequest(
         webView: WebView,
         request: WebResourceRequest
@@ -226,7 +305,16 @@ class MainActivity : ComponentActivity() {
       ): Boolean {
         val url = request.url
         if (url.scheme == "https" && url.host == APP_HOST) {
-          return false
+          if (url.path == APP_PATH) return false
+          Toast.makeText(this@MainActivity, R.string.internal_link_error, Toast.LENGTH_SHORT).show()
+          return true
+        }
+        if (url.scheme == "data") {
+          val prepared = NativeFileHandler.prepareDataUrlFile("download.html", url.toString())
+          if (prepared != null) {
+            savePreparedFile(prepared)
+          }
+          return true
         }
         if (url.scheme == "https" || url.scheme == "http") {
           NativeFileHandler.openExternalUrl(this@MainActivity, url.toString())
@@ -274,7 +362,16 @@ class MainActivity : ComponentActivity() {
             popup: WebView,
             request: WebResourceRequest
           ): Boolean {
-            NativeFileHandler.openExternalUrl(this@MainActivity, request.url.toString())
+            val reqUrl = request.url.toString()
+            if (reqUrl.startsWith("data:", ignoreCase = true)) {
+              NativeFileHandler.prepareDataUrlFile("download.html", reqUrl)?.let {
+                savePreparedFile(it)
+              }
+            } else if (NativeFileHandler.isInternalAppUrl(reqUrl)) {
+              Toast.makeText(this@MainActivity, R.string.internal_link_error, Toast.LENGTH_SHORT).show()
+            } else {
+              NativeFileHandler.openExternalUrl(this@MainActivity, reqUrl)
+            }
             popup.post { popup.destroy() }
             return true
           }
@@ -286,9 +383,53 @@ class MainActivity : ComponentActivity() {
     }
 
     view.setDownloadListener { url, _, _, _, _ ->
-      if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+      if (url.isNullOrBlank()) return@setDownloadListener
+      if (url.startsWith("data:", ignoreCase = true)) {
+        val prepared = NativeFileHandler.prepareDataUrlFile("download.html", url)
+        if (prepared != null) {
+          savePreparedFile(prepared)
+        } else {
+          postDownloadResult(NativeFileHandler.FileActionResult(false, getString(R.string.download_error)))
+        }
+        return@setDownloadListener
+      }
+      if (NativeFileHandler.isInternalAppUrl(url)) {
+        Toast.makeText(this@MainActivity, R.string.internal_link_error, Toast.LENGTH_SHORT).show()
+        return@setDownloadListener
+      }
+      if (url.startsWith("https://") || url.startsWith("http://")) {
         NativeFileHandler.openExternalUrl(this@MainActivity, url)
       }
+    }
+  }
+
+  private fun savePreparedFile(prepared: NativeFileHandler.PreparedFile) {
+    lifecycleScope.launch {
+      val result = withContext(Dispatchers.IO) {
+        NativeFileHandler.trySaveToDownloads(this@MainActivity, prepared)
+      }
+      if (result.ok) {
+        Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_SHORT).show()
+        postDownloadResult(result)
+        return@launch
+      }
+      if (result.needsPicker) {
+        pendingSaveFile = prepared
+        val createIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = prepared.mimeType
+          putExtra(Intent.EXTRA_TITLE, prepared.filename)
+        }
+        try {
+          createDocumentLauncher.launch(createIntent)
+          return@launch
+        } catch (_: Exception) {
+          pendingSaveFile = null
+        }
+      }
+      val fallback = NativeFileHandler.shareViaCacheFile(this@MainActivity, prepared)
+      Toast.makeText(this@MainActivity, fallback.message, Toast.LENGTH_SHORT).show()
+      postDownloadResult(fallback)
     }
   }
 
@@ -305,22 +446,26 @@ class MainActivity : ComponentActivity() {
         val filename = json.optString("filename", "file.txt")
         val mimeType = json.optString("mimeType", "text/plain")
         val content = json.optString("content", "")
-        mainHandler.post {
-          val res = NativeFileHandler.saveOrShareTextFile(this, filename, mimeType, content)
-          postDownloadResult(res)
-        }
+        val prepared = NativeFileHandler.prepareTextFile(filename, mimeType, content)
+        mainHandler.post { savePreparedFile(prepared) }
       }
       "download" -> {
         val filename = json.optString("filename", "file.txt")
         val mimeType = json.optString("mimeType", "application/octet-stream")
         val base64 = json.optString("base64", "")
-        if (base64.isNotEmpty()) {
-          mainHandler.post {
-            val res = NativeFileHandler.saveOrShareBase64File(this, filename, mimeType, base64)
-            postDownloadResult(res)
-          }
+        val prepared = if (base64.isNotEmpty()) {
+          NativeFileHandler.prepareBase64File(filename, mimeType, base64)
         } else {
-          postDownloadResult(NativeFileHandler.FileActionResult(false, getString(R.string.download_error)))
+          null
+        }
+        if (prepared != null) {
+          mainHandler.post { savePreparedFile(prepared) }
+        } else {
+          val err = NativeFileHandler.FileActionResult(false, getString(R.string.download_error))
+          mainHandler.post {
+            Toast.makeText(this, err.message, Toast.LENGTH_SHORT).show()
+            postDownloadResult(err)
+          }
         }
       }
       "auth_status" -> cloudSync.emitAuthState(replayChats = true)
@@ -338,17 +483,29 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun postDownloadResult(res: NativeFileHandler.FileActionResult) {
+    val payload = JSONObject().apply {
+      put("type", "download_result")
+      put("ok", res.ok)
+      put("message", res.message)
+    }.toString()
+
     mainHandler.post {
+      val proxy = bridgeReplyProxy
+      if (proxy != null) {
+        try {
+          proxy.postMessage(payload)
+          return@post
+        } catch (_: IllegalStateException) {
+          // Fall back to evaluateJavascript below
+        }
+      }
       try {
-        bridgeReplyProxy?.postMessage(
-          JSONObject().apply {
-            put("type", "download_result")
-            put("ok", res.ok)
-            put("message", res.message)
-          }.toString()
+        webView.evaluateJavascript(
+          "if(typeof window.__baseDownloadEvent==='function'){window.__baseDownloadEvent($payload);}",
+          null
         )
-      } catch (_: IllegalStateException) {
-        // WebView detached
+      } catch (_: Exception) {
+        // WebView destroyed
       }
     }
   }
@@ -361,6 +518,7 @@ class MainActivity : ComponentActivity() {
   override fun onDestroy() {
     pendingFileCallback?.onReceiveValue(null)
     pendingFileCallback = null
+    pendingSaveFile = null
     httpClient.cancelAll()
     cloudSync.stop()
     webView.stopLoading()
