@@ -1886,7 +1886,7 @@ setBusy(false); renderList(); renderThread(); autosize(); updateSline();
 if (settings.apiKey) fetchModels(settings.apiKey).then(m => { models = m; LS.set('base.models', m); }).catch(() => {});
 
 // Optional Google Sign-In & Cloud Chat Sync (via native BaseBridge)
-let authState = { signedIn: false, uid: '', email: '', displayName: '' };
+let authState = { configured: true, signedIn: false, uid: '', email: '', displayName: '' };
 let authBusy = false;
 let cloudPushedOnce = false;
 const cloudKnownUpdated = new Map();
@@ -1945,7 +1945,17 @@ function renderAccountUi() {
     info.textContent = 'только в Android-приложении';
     hint.textContent = 'Облачная синхронизация через Google доступна в APK.';
     inBtn.hidden = true; syncBtn.hidden = true; outBtn.hidden = true;
-    sDot.parentElement.classList.remove('on');
+    sBtn.classList.remove('on');
+    sLbl.textContent = 'локальный режим';
+    return;
+  }
+
+  if (!authState.configured) {
+    dot.classList.remove('on');
+    info.textContent = 'локальный режим (Firebase не настроен)';
+    hint.textContent = 'В этой сборке отсутствует app/google-services.json — вход через Google и облачное сохранение отключены, локальные чаты работают.';
+    inBtn.hidden = true; syncBtn.hidden = true; outBtn.hidden = true;
+    sBtn.classList.remove('on');
     sLbl.textContent = 'локальный режим';
     return;
   }
@@ -2029,6 +2039,7 @@ window.__baseCloudEvent = function (msg) {
     const wasSignedIn = authState.signedIn;
     authBusy = false;
     authState = {
+      configured: msg.configured !== false,
       signedIn: !!msg.signedIn,
       uid: msg.uid || '',
       email: msg.email || '',

@@ -16,6 +16,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
@@ -296,12 +297,27 @@ class CloudSyncController(
   private val scope: CoroutineScope,
   private val onEvent: (JSONObject) -> Unit,
 ) {
-  private val auth: FirebaseAuth = Firebase.auth
-  private val credentialManager: CredentialManager = CredentialManager.create(activity)
-  private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
-    activity.getString(R.string.firestore_database_id)
-  )
-  private val repository = ChatRepository(db, auth)
+  private val isConfigured: Boolean = try {
+    FirebaseApp.getApps(activity).isNotEmpty()
+  } catch (_: Exception) {
+    false
+  }
+  private val auth: FirebaseAuth? by lazy {
+    if (isConfigured) Firebase.auth else null
+  }
+  private val credentialManager: CredentialManager? by lazy {
+    if (isConfigured) CredentialManager.create(activity) else null
+  }
+  private val db: FirebaseFirestore? by lazy {
+    if (isConfigured) {
+      FirebaseFirestore.getInstance(activity.getString(R.string.firestore_database_id))
+    } else null
+  }
+  private val repository: ChatRepository? by lazy {
+    val firestore = db
+    val firebaseAuth = auth
+    if (firestore != null && firebaseAuth != null) ChatRepository(firestore, firebaseAuth) else null
+  }
 
   private var chatsJob: Job? = null
   private var activeUserId: String? = null
@@ -319,7 +335,8 @@ class CloudSyncController(
   }
 
   fun start() {
-    auth.addAuthStateListener(authStateListener)
+    val firebaseAuth = auth ?: return
+    firebaseAuth.addAuthStateListener(authStateListener)
     if (!autoSignInAttempted) {
       autoSignInAttempted = true
       attemptAutoSignIn()
@@ -327,14 +344,15 @@ class CloudSyncController(
   }
 
   fun stop() {
-    auth.removeAuthStateListener(authStateListener)
+    auth?.removeAuthStateListener(authStateListener)
     stopObservingChats()
   }
 
   fun emitAuthState(replayChats: Boolean = false) {
-    val user = auth.currentUser
+    val user = auth?.currentUser
     val payload = JSONObject().apply {
       put("type", "auth_state")
+      put("configured", isConfigured)
       put("signedIn", user != null)
       if (user != null) {
         put("uid", user.uid)
@@ -356,12 +374,13 @@ class CloudSyncController(
   }
 
   private fun startObservingChats(userId: String) {
+    val repo = repository ?: return
     if (activeUserId == userId && chatsJob?.isActive == true) return
     stopObservingChats()
     activeUserId = userId
 
     chatsJob = scope.launch {
-      repository.observeChats(userId)
+      repo.observeChats(userId)
         .catch { error ->
           val firestoreError = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
@@ -395,13 +414,16 @@ class CloudSyncController(
   }
 
   private fun attemptAutoSignIn() {
-    if (auth.currentUser != null) return
+    val firebaseAuth = auth ?: return
+    val cm = credentialManager ?: return
+    if (firebaseAuth.currentUser != null) return
     val host = activity.findActivity() ?: return
     val clientId = try {
-      activity.getString(R.string.default_web_client_id)
+      activity.getString(R.string.default_web_client_id).trim()
     } catch (_: Exception) {
       return
     }
+    if (clientId.isEmpty()) return
     val googleIdOption = GetGoogleIdOption.Builder()
       .setFilterByAuthorizedAccounts(true)
       .setServerClientId(clientId)
@@ -413,10 +435,10 @@ class CloudSyncController(
 
     scope.launch {
       try {
-        val cred = credentialManager.getCredential(host, request).credential
+        val cred = cm.getCredential(host, request).credential
         if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
           val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-          auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+          firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
         }
       } catch (e: CancellationException) {
         throw e
@@ -427,14 +449,25 @@ class CloudSyncController(
   }
 
   fun signInInteractive() {
+    val firebaseAuth = auth ?: run {
+      emitAuthError("В этой сборке нет google-services.json — вход через Google недоступен.")
+      return
+    }
+    val cm = credentialManager ?: run {
+      emitAuthError("Не удалось инициализировать Google Sign-In.")
+      return
+    }
     val host = activity.findActivity() ?: run {
       emitAuthError("Не удалось открыть окно входа Google.")
       return
     }
     val clientId = try {
-      activity.getString(R.string.default_web_client_id)
+      activity.getString(R.string.default_web_client_id).trim()
     } catch (_: Exception) {
-      emitAuthError("Не найдена конфигурация Google Sign-In.")
+      ""
+    }
+    if (clientId.isEmpty()) {
+      emitAuthError("В этой сборке отсутствует google-services.json (default_web_client_id).")
       return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -444,10 +477,10 @@ class CloudSyncController(
 
     scope.launch {
       try {
-        val cred = credentialManager.getCredential(host, request).credential
+        val cred = cm.getCredential(host, request).credential
         if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
           val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-          auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+          firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
           emitAuthState()
           emitSyncStatus(ok = true, message = "вход выполнен, синхронизация...")
         } else {
@@ -466,15 +499,17 @@ class CloudSyncController(
   }
 
   fun signOut() {
+    val firebaseAuth = auth ?: return
+    val cm = credentialManager ?: return
     stopObservingChats()
     scope.launch {
       withContext(NonCancellable) {
         try {
-          credentialManager.clearCredentialState(ClearCredentialStateRequest())
+          cm.clearCredentialState(ClearCredentialStateRequest())
         } catch (e: Exception) {
           Log.w("Auth", "Failed to clear credential state: ${e.message}")
         } finally {
-          auth.signOut()
+          firebaseAuth.signOut()
           emitAuthState()
           emitSyncStatus(ok = true, message = "вы вышли; локальные чаты сохранены")
         }
@@ -483,9 +518,11 @@ class CloudSyncController(
   }
 
   fun upsertChat(chatJson: JSONObject) {
-    if (auth.currentUser == null) return
+    val firebaseAuth = auth ?: return
+    val repo = repository ?: return
+    if (firebaseAuth.currentUser == null) return
     scope.launch {
-      val result = repository.upsertChat(chatJson)
+      val result = repo.upsertChat(chatJson)
       if (result.isSuccess) {
         emitSyncStatus(ok = true, message = "сохранено в облаке")
       } else {
@@ -496,9 +533,11 @@ class CloudSyncController(
   }
 
   fun deleteChat(chatId: String) {
-    if (auth.currentUser == null) return
+    val firebaseAuth = auth ?: return
+    val repo = repository ?: return
+    if (firebaseAuth.currentUser == null) return
     scope.launch {
-      val result = repository.deleteChat(chatId)
+      val result = repo.deleteChat(chatId)
       if (result.isFailure) {
         emitSyncStatus(ok = false, message = "не удалось удалить чат из облака")
       }
@@ -506,9 +545,11 @@ class CloudSyncController(
   }
 
   fun clearAllChats() {
-    if (auth.currentUser == null) return
+    val firebaseAuth = auth ?: return
+    val repo = repository ?: return
+    if (firebaseAuth.currentUser == null) return
     scope.launch {
-      val result = repository.clearAllChats()
+      val result = repo.clearAllChats()
       if (result.isSuccess) {
         emitSyncStatus(ok = true, message = "облачная история очищена")
       } else {
