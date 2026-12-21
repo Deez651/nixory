@@ -65,7 +65,20 @@
     } catch (e) {
       return;
     }
-    if (!msg || !msg.id) return;
+    if (!msg) return;
+    if (
+      msg.type === 'auth_state' ||
+      msg.type === 'auth_cancelled' ||
+      msg.type === 'auth_error' ||
+      msg.type === 'cloud_chats' ||
+      msg.type === 'cloud_sync_status'
+    ) {
+      if (typeof window.__baseCloudEvent === 'function') {
+        try { window.__baseCloudEvent(msg); } catch (e) {}
+      }
+      return;
+    }
+    if (!msg.id) return;
     var entry = pendingReqs[msg.id];
     if (!entry) return;
 
@@ -402,4 +415,26 @@
       e.preventDefault();
     }
   }, true);
+
+  function postCloud(payload) {
+    attachListener();
+    var bridge = getBridge();
+    if (!bridge) return false;
+    try {
+      bridge.postMessage(JSON.stringify(payload));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  window.BaseCloud = {
+    available: function () { return !!getBridge(); },
+    requestStatus: function () { return postCloud({ type: 'auth_status' }); },
+    signIn: function () { return postCloud({ type: 'auth_sign_in' }); },
+    signOut: function () { return postCloud({ type: 'auth_sign_out' }); },
+    upsertChat: function (chat) { return postCloud({ type: 'cloud_upsert_chat', chat: chat }); },
+    deleteChat: function (chatId) { return postCloud({ type: 'cloud_delete_chat', chatId: String(chatId || '') }); },
+    clearChats: function () { return postCloud({ type: 'cloud_clear_chats' }); }
+  };
 })();

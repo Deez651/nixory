@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
   private val mainHandler = Handler(Looper.getMainLooper())
   private lateinit var webView: WebView
   private lateinit var httpClient: NativeHttpClient
+  private lateinit var cloudSync: CloudSyncController
 
   @Volatile
   private var bridgeReplyProxy: JavaScriptReplyProxy? = null
@@ -105,7 +107,7 @@ class MainActivity : ComponentActivity() {
       )
     }
 
-    httpClient = NativeHttpClient { event ->
+    val sendBridgeEvent: (JSONObject) -> Unit = { event ->
       mainHandler.post {
         try {
           bridgeReplyProxy?.postMessage(event.toString())
@@ -115,9 +117,13 @@ class MainActivity : ComponentActivity() {
       }
     }
 
+    httpClient = NativeHttpClient(sendBridgeEvent)
+    cloudSync = CloudSyncController(this, lifecycleScope, sendBridgeEvent)
+
     configureWebView(webView)
     root.addView(webView)
     setContentView(root)
+    cloudSync.start()
 
     ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
       val barsAndCutout = insets.getInsets(
@@ -305,6 +311,17 @@ class MainActivity : ComponentActivity() {
           }
         }
       }
+      "auth_status" -> cloudSync.emitAuthState(replayChats = true)
+      "auth_sign_in" -> mainHandler.post { cloudSync.signInInteractive() }
+      "auth_sign_out" -> mainHandler.post { cloudSync.signOut() }
+      "cloud_upsert_chat" -> {
+        json.optJSONObject("chat")?.let { cloudSync.upsertChat(it) }
+      }
+      "cloud_delete_chat" -> {
+        val chatId = json.optString("chatId", "")
+        if (chatId.isNotEmpty()) cloudSync.deleteChat(chatId)
+      }
+      "cloud_clear_chats" -> cloudSync.clearAllChats()
     }
   }
 
@@ -317,6 +334,7 @@ class MainActivity : ComponentActivity() {
     pendingFileCallback?.onReceiveValue(null)
     pendingFileCallback = null
     httpClient.cancelAll()
+    cloudSync.stop()
     webView.stopLoading()
     webView.destroy()
     super.onDestroy()

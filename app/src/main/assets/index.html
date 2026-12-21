@@ -51,7 +51,18 @@ input,textarea{font:inherit;color:inherit;border-radius:0}
 .ci.on{color:var(--fg);background:var(--bg2);border-left-color:var(--acc)}
 .ci.on .n{color:var(--acc)}
 .side-empty{font-size:12px;color:var(--mute);padding:8px 16px}
-.side-bottom{border-top:1px solid var(--line);padding:6px 16px}
+.side-bottom{border-top:1px solid var(--line);padding:6px 16px;display:flex;flex-direction:column;gap:2px}
+.acct-side{width:100%;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis}
+.acct-side .adot{width:6px;height:6px;background:var(--line2);flex-shrink:0}
+.acct-side.on .adot{background:var(--ok)}
+.acct-side .albl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct-box{border:1px solid var(--line2);background:var(--bg2);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.acct-row{display:flex;align-items:center;gap:8px;font-size:12.5px;min-width:0}
+.acct-dot{width:7px;height:7px;background:var(--line2);flex-shrink:0}
+.acct-dot.on{background:var(--ok)}
+.acct-info{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
+.acct-sub{font-size:11.5px;color:var(--mute);line-height:1.5}
+.acct-btns{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
 
 .main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
 .bar{height:50px;flex-shrink:0;display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--line)}
@@ -330,7 +341,10 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <aside class="side" id="side">
     <div class="side-top"><span>история</span><button class="tbtn" id="newChat" data-i="plus">новый чат</button></div>
     <div class="side-list" id="chatList"></div>
-    <div class="side-bottom"><button class="tbtn" id="clearAll" data-i="trash">очистить историю</button></div>
+    <div class="side-bottom">
+      <button class="tbtn acct-side" id="sideAccountBtn" type="button"><span class="adot" id="sideAcctDot"></span><span class="albl" id="sideAcctLbl">войти через Google</span></button>
+      <button class="tbtn" id="clearAll" data-i="trash">очистить историю</button>
+    </div>
   </aside>
   <div class="scrim" id="sideScrim"></div>
 
@@ -439,7 +453,20 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         <div class="diag" id="diagOut"></div>
       </div>
     </section>
-    <p class="hint2">Ключи хранятся только на этом устройстве.</p>
+    <section class="sec" id="secAccount">
+      <h3>аккаунт google</h3>
+      <div class="acct-box" id="acctBox">
+        <div class="acct-row"><span class="acct-dot" id="acctDot"></span><span class="acct-info" id="acctInfo">не выполнен (локальный режим)</span></div>
+        <div class="acct-sub" id="acctSyncHint">По желанию: войдите через Google, чтобы сохранять и синхронизировать историю чатов в облаке.</div>
+        <div class="acct-btns">
+          <button class="btn" id="acctSignInBtn" type="button">войти через Google</button>
+          <button class="tbtn" id="acctSyncBtn" type="button" hidden>синхронизировать</button>
+          <button class="tbtn" id="acctSignOutBtn" type="button" hidden>выйти</button>
+        </div>
+      </div>
+      <div class="hint2" id="acctStatus"></div>
+    </section>
+    <p class="hint2">API ключи хранятся только на этом устройстве и не отправляются в облако.</p>
   </div>
   <div class="p-foot"><button class="tbtn" id="cancelSettings">отмена</button><button class="btn" id="saveSettings">сохранить</button></div>
 </aside>
@@ -505,7 +532,8 @@ const IC = {
   open: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
-  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>'
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.8 3.1-6 7-6s7 2.2 7 6"/>'
 };
 const ic = n => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter">' + (IC[n] || '') + '</svg>';
 const SPIN = ['\u280B', '\u2819', '\u2839', '\u2838', '\u283C', '\u2834', '\u2826', '\u2827', '\u2807', '\u280F'];
@@ -640,7 +668,9 @@ function fileCard(f) {
   const e = div('gfile' + (f.done ? '' : ' pending'));
   e.innerHTML = '<div class="h">' + ic('file') + '<span class="nm"></span><span class="sz"></span></div>';
   e.querySelector('.nm').textContent = f.name;
-  e.querySelector('.sz').textContent = f.done ? fmtSize(new Blob([f.body]).size) : 'пишется, ' + num(f.body.length) + ' симв.';
+  e.querySelector('.sz').textContent = f.done
+    ? fmtSize(new Blob([f.body]).size) + (f.unclosed ? ' · готов' : '')
+    : 'пишется, ' + num(f.body.length) + ' симв.';
   if (f.done) {
     const b = div('b');
     const add = (icon, label, fn) => { const x = document.createElement('button'); x.innerHTML = ic(icon) + esc(label); x.onclick = fn; b.appendChild(x); };
@@ -652,17 +682,74 @@ function fileCard(f) {
   return e;
 }
 
-function renderContent(container, text, live) {
+function parseFileBlocks(rawText, live) {
+  const text = String(rawText || '').replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
   const files = [];
-  let src = text.replace(/```file:([^\n`]+)\n([\s\S]*?)```/g, (_, name, body) => {
-    files.push({ name: name.trim(), body: body.replace(/\n$/, ''), done: true });
-    return '\n\n<div data-file="' + (files.length - 1) + '"></div>\n\n';
-  });
-  const open = src.match(/```file:([^\n`]*)\n?([\s\S]*)$/);
-  if (open) {
-    files.push({ name: (open[1] || '').trim() || 'file', body: open[2] || '', done: false });
-    src = src.slice(0, open.index) + '\n\n<div data-file="' + (files.length - 1) + '"></div>\n\n';
+  const out = [];
+  let inFile = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  let fileName = '';
+  let bodyLines = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!inFile) {
+      const openM = line.match(/^[ \t]*(`{3,}|~{3,})[ \t]*file:[ \t]*([^\n`~]*?)[ \t]*$/i);
+      if (openM) {
+        inFile = true;
+        fenceChar = openM[1][0];
+        fenceLen = openM[1].length;
+        fileName = (openM[2] || '').trim() || 'file';
+        bodyLines = [];
+      } else {
+        out.push(line);
+      }
+    } else {
+      const closeRe = new RegExp('^[ \\t]*' + fenceChar + '{' + fenceLen + ',}[ \\t]*$');
+      if (closeRe.test(line)) {
+        files.push({ name: fileName, body: bodyLines.join('\n'), done: true, unclosed: false });
+        out.push('\n<div data-file="' + (files.length - 1) + '"></div>\n');
+        inFile = false;
+        fenceChar = '';
+        fenceLen = 0;
+        fileName = '';
+        bodyLines = [];
+      } else {
+        // Handle closing fence glued to end of content line (e.g. "</html>```")
+        const inlineClose = new RegExp(fenceChar + '{' + fenceLen + ',}[ \\t]*$');
+        if (fenceLen >= 3 && line.length >= fenceLen && inlineClose.test(line) && !line.trimStart().startsWith(fenceChar)) {
+          bodyLines.push(line.replace(inlineClose, ''));
+          files.push({ name: fileName, body: bodyLines.join('\n'), done: true, unclosed: false });
+          out.push('\n<div data-file="' + (files.length - 1) + '"></div>\n');
+          inFile = false;
+          fenceChar = '';
+          fenceLen = 0;
+          fileName = '';
+          bodyLines = [];
+        } else {
+          bodyLines.push(line);
+        }
+      }
+    }
   }
+
+  if (inFile) {
+    files.push({
+      name: fileName,
+      body: bodyLines.join('\n'),
+      done: !live,
+      unclosed: !live
+    });
+    out.push('\n<div data-file="' + (files.length - 1) + '"></div>\n');
+  }
+
+  return { src: out.join('\n'), files };
+}
+
+function renderContent(container, text, live) {
+  const { src, files } = parseFileBlocks(text, live);
   container.innerHTML = mdToHtml(src);
   container.querySelectorAll('[data-file]').forEach(ph => { const f = files[+ph.dataset.file]; f ? ph.replaceWith(fileCard(f)) : ph.remove(); });
   container.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
@@ -831,12 +918,22 @@ function scrollBottom(force) { if (force || stick) scrollEl.scrollTop = scrollEl
 scrollEl.addEventListener('scroll', () => { stick = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 90; });
 
 let rafPending = false;
+let rafId = 0;
+let activeAiId = null;
+function cancelPendingUpdate() {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  rafPending = false;
+}
 function scheduleUpdate(el, m) {
-  if (rafPending) return; rafPending = true;
-  requestAnimationFrame(() => {
+  if (rafPending) return;
+  rafPending = true;
+  rafId = requestAnimationFrame(() => {
     rafPending = false;
+    rafId = 0;
+    if (!controller || activeAiId !== m.id) return;
     const cur = document.querySelector('.turn.a[data-id="' + m.id + '"]') || el;
-    updateAi(cur, m, true); scrollBottom();
+    updateAi(cur, m, true);
+    scrollBottom();
   });
 }
 function updateModelBtn() {
@@ -1348,9 +1445,10 @@ async function send(textOverride) {
   if (pending.some(p => p.loading)) { note('файлы ещё читаются'); return; }
   if (!settings.apiKey || !settings.model) { openSettings(); note('укажите API ключ и Model ID'); return; }
   let chat = currentChat();
-  if (!chat) { chat = { id: uid(), title: '', messages: [], created: Date.now() }; chats.unshift(chat); currentId = chat.id; }
+  if (!chat) { chat = { id: uid(), title: '', messages: [], created: Date.now(), updated: Date.now() }; chats.unshift(chat); currentId = chat.id; }
   const userMsg = { id: uid(), role: 'user', t: Date.now(), content: text, attachments: pending.map(({ id, name, size, type, kind, data }) => ({ id, name, size, type, kind, data })) };
   chat.messages.push(userMsg);
+  chat.updated = Date.now();
   if (!chat.title) chat.title = (text || (pending[0] && pending[0].name) || 'без названия').slice(0, 48);
   chats = [chat, ...chats.filter(c => c.id !== chat.id)];
   pending = []; renderPending(); input.value = ''; autosize(); renderSlash();
@@ -1360,6 +1458,8 @@ async function send(textOverride) {
 async function generate(chat) {
   const ai = { id: uid(), role: 'assistant', t: Date.now(), content: '', reasoning: '', activity: [], sources: [], model: settings.model };
   chat.messages.push(ai);
+  chat.updated = Date.now();
+  activeAiId = ai.id;
   startedAt.set(ai.id, Date.now());
   const el = aiEl(ai); $('#thread').appendChild(el); updateAi(el, ai, true);
   stick = true; scrollBottom(true);
@@ -1430,12 +1530,16 @@ async function generate(chat) {
     else ai.error = humanError(e);
   } finally {
     clearInterval(tick);
+    cancelPendingUpdate();
+    activeAiId = null;
     controller = null; setBusy(false);
     ai.activity.forEach(a => { a.done = true; });
+    chat.updated = Date.now();
     const cur = document.querySelector('.turn.a[data-id="' + ai.id + '"]') || el;
     updateAi(cur, ai, false);
     startedAt.delete(ai.id);
     saveChats(); renderList();
+    syncChatToCloud(chat);
   }
 }
 function regenerate(id) {
@@ -1458,6 +1562,7 @@ function deleteChat(id) {
   chats = chats.filter(c => c.id !== id);
   if (currentId === id) currentId = null;
   saveChats(); renderList(); renderThread();
+  if (authState.signedIn && window.BaseCloud) window.BaseCloud.deleteChat(id);
 }
 function clearChat() {
   const c = currentChat();
@@ -1591,6 +1696,7 @@ function openSettings(sec) {
   if (settings.apiKey) loadModelsFor(settings.apiKey);
   setTimeout(() => {
     if (sec === 'mcp') { $('#secMcp').scrollIntoView({ block: 'start' }); if (!COARSE) $('#mUrl').focus({ preventScroll: true }); }
+    else if (sec === 'account') { $('#secAccount').scrollIntoView({ block: 'start' }); }
     else if (!COARSE) (settings.apiKey ? $('#sModel') : $('#sKey')).focus();
   }, 220);
 }
@@ -1751,7 +1857,15 @@ $('#mcpBtn').onclick = () => openSettings('mcp');
 $('#newChat').onclick = newChat;
 $('#newChat2').onclick = newChat;
 $('#settingsBtn').onclick = () => openSettings();
-$('#clearAll').onclick = () => { if (!chats.length) return; if (confirm('Удалить всю историю чатов?')) { if (controller) controller.abort(); chats = []; currentId = null; saveChats(); renderList(); renderThread(); closeSide(); } };
+$('#sideAccountBtn').onclick = () => openSettings('account');
+$('#clearAll').onclick = () => {
+  if (!chats.length) return;
+  if (confirm('Удалить всю историю чатов?')) {
+    if (controller) controller.abort();
+    chats = []; currentId = null; saveChats(); renderList(); renderThread(); closeSide();
+    if (authState.signedIn && window.BaseCloud) window.BaseCloud.clearChats();
+  }
+};
 $('#menuBtn').onclick = () => { $('#side').classList.add('open'); $('#sideScrim').classList.add('on'); };
 $('#sideScrim').onclick = closeSide;
 $('#lightbox').onclick = () => $('#lightbox').classList.remove('open');
@@ -1770,6 +1884,205 @@ updateModelBtn();
 $('#searchBtn').classList.toggle('on', !!settings.search);
 setBusy(false); renderList(); renderThread(); autosize(); updateSline();
 if (settings.apiKey) fetchModels(settings.apiKey).then(m => { models = m; LS.set('base.models', m); }).catch(() => {});
+
+// Optional Google Sign-In & Cloud Chat Sync (via native BaseBridge)
+let authState = { signedIn: false, uid: '', email: '', displayName: '' };
+let authBusy = false;
+let cloudPushedOnce = false;
+const cloudKnownUpdated = new Map();
+
+function syncChatToCloud(chat) {
+  if (!authState.signedIn || !window.BaseCloud || !chat || !chat.id) return;
+  if (!Array.isArray(chat.messages) || !chat.messages.length) return;
+  const payload = {
+    id: chat.id,
+    title: chat.title || '',
+    created: chat.created || Date.now(),
+    updated: chat.updated || Date.now(),
+    messages: chat.messages
+  };
+  cloudKnownUpdated.set(chat.id, payload.updated);
+  window.BaseCloud.upsertChat(payload);
+}
+
+function pushLocalChatsToCloud() {
+  if (!authState.signedIn || !window.BaseCloud) return;
+  let pushed = 0;
+  for (const c of chats) {
+    if (!c || !c.id || !Array.isArray(c.messages) || !c.messages.length) continue;
+    const localUpd = c.updated || c.created || 0;
+    const remoteUpd = cloudKnownUpdated.get(c.id) || 0;
+    if (localUpd > remoteUpd) {
+      syncChatToCloud(c);
+      pushed++;
+      if (pushed >= 20) break;
+    }
+  }
+  return pushed;
+}
+
+function setAcctStatus(text, isErr) {
+  const el = $('#acctStatus');
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.color = isErr ? 'var(--err)' : 'var(--mute)';
+}
+
+function renderAccountUi() {
+  const avail = !!(window.BaseCloud && window.BaseCloud.available());
+  const dot = $('#acctDot');
+  const info = $('#acctInfo');
+  const hint = $('#acctSyncHint');
+  const inBtn = $('#acctSignInBtn');
+  const syncBtn = $('#acctSyncBtn');
+  const outBtn = $('#acctSignOutBtn');
+  const sDot = $('#sideAcctDot');
+  const sLbl = $('#sideAcctLbl');
+  const sBtn = $('#sideAccountBtn');
+
+  if (!avail) {
+    dot.classList.remove('on');
+    info.textContent = 'только в Android-приложении';
+    hint.textContent = 'Облачная синхронизация через Google доступна в APK.';
+    inBtn.hidden = true; syncBtn.hidden = true; outBtn.hidden = true;
+    sDot.parentElement.classList.remove('on');
+    sLbl.textContent = 'локальный режим';
+    return;
+  }
+
+  if (authState.signedIn) {
+    const label = authState.email || authState.displayName || 'Google аккаунт';
+    dot.classList.add('on');
+    info.textContent = label;
+    hint.textContent = 'Чаты автоматически сохраняются в вашем Google аккаунте и подтягиваются при входе.';
+    inBtn.hidden = true;
+    syncBtn.hidden = false;
+    outBtn.hidden = false;
+    sBtn.classList.add('on');
+    sLbl.textContent = label;
+  } else {
+    dot.classList.remove('on');
+    info.textContent = 'не выполнен (локальный режим)';
+    hint.textContent = 'По желанию: войдите через Google, чтобы сохранять и синхронизировать историю чатов в облаке.';
+    inBtn.hidden = false;
+    inBtn.disabled = authBusy;
+    inBtn.textContent = authBusy ? 'вход...' : 'войти через Google';
+    syncBtn.hidden = true;
+    outBtn.hidden = true;
+    sBtn.classList.remove('on');
+    sLbl.textContent = authBusy ? 'вход...' : 'войти через Google';
+  }
+}
+
+function mergeCloudChats(remoteList) {
+  if (!Array.isArray(remoteList)) return;
+  const byId = new Map();
+  for (const c of chats) {
+    if (c && c.id) byId.set(c.id, c);
+  }
+  let changed = false;
+  let currentChanged = false;
+  for (const rc of remoteList) {
+    if (!rc || !rc.id) continue;
+    const rUpd = rc.updated || rc.created || 0;
+    cloudKnownUpdated.set(rc.id, rUpd);
+    const local = byId.get(rc.id);
+    if (!local) {
+      byId.set(rc.id, rc);
+      changed = true;
+    } else {
+      const lUpd = local.updated || local.created || 0;
+      if (rUpd > lUpd && !(controller && rc.id === currentId)) {
+        // Keep local attachment payloads if cloud stripped them
+        const mergedMsgs = (rc.messages || []).map((rm, idx) => {
+          const lm = (local.messages || [])[idx];
+          if (lm && Array.isArray(lm.attachments) && Array.isArray(rm.attachments)) {
+            rm.attachments = rm.attachments.map((ra, j) => {
+              const la = lm.attachments[j];
+              if (ra.stripped && la && la.data && la.name === ra.name) return la;
+              return ra;
+            });
+          }
+          return rm;
+        });
+        byId.set(rc.id, Object.assign({}, rc, { messages: mergedMsgs }));
+        changed = true;
+        if (rc.id === currentId) currentChanged = true;
+      }
+    }
+  }
+  if (changed) {
+    chats = [...byId.values()].sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
+    saveChats();
+    renderList();
+    if (currentChanged && !controller) renderThread();
+  }
+  if (!cloudPushedOnce) {
+    cloudPushedOnce = true;
+    pushLocalChatsToCloud();
+  }
+}
+
+window.__baseCloudEvent = function (msg) {
+  if (!msg || !msg.type) return;
+  if (msg.type === 'auth_state') {
+    const wasSignedIn = authState.signedIn;
+    authBusy = false;
+    authState = {
+      signedIn: !!msg.signedIn,
+      uid: msg.uid || '',
+      email: msg.email || '',
+      displayName: msg.displayName || ''
+    };
+    if (!authState.signedIn) {
+      cloudPushedOnce = false;
+      cloudKnownUpdated.clear();
+    } else if (!wasSignedIn) {
+      setAcctStatus('синхронизация...', false);
+    }
+    renderAccountUi();
+  } else if (msg.type === 'auth_cancelled') {
+    authBusy = false;
+    renderAccountUi();
+    setAcctStatus('вход отменён', false);
+  } else if (msg.type === 'auth_error') {
+    authBusy = false;
+    renderAccountUi();
+    setAcctStatus(msg.message || 'ошибка входа', true);
+    note(msg.message || 'ошибка входа');
+  } else if (msg.type === 'cloud_chats') {
+    mergeCloudChats(msg.chats);
+    setAcctStatus('синхронизировано: ' + (msg.chats ? msg.chats.length : 0) + ' чат(ов)', false);
+  } else if (msg.type === 'cloud_sync_status') {
+    setAcctStatus(msg.message || '', !msg.ok);
+    if (!msg.ok && msg.message) note(msg.message);
+  }
+};
+
+$('#acctSignInBtn').onclick = () => {
+  if (!window.BaseCloud || !window.BaseCloud.available() || authBusy) return;
+  authBusy = true;
+  renderAccountUi();
+  setAcctStatus('открываем выбор аккаунта Google...', false);
+  window.BaseCloud.signIn();
+};
+$('#acctSyncBtn').onclick = () => {
+  if (!authState.signedIn) return;
+  const n = pushLocalChatsToCloud();
+  setAcctStatus(n ? ('отправлено чатов: ' + n) : 'всё актуально', false);
+  note(n ? ('синхронизировано: ' + n) : 'история актуальна');
+};
+$('#acctSignOutBtn').onclick = () => {
+  if (!window.BaseCloud || !authState.signedIn) return;
+  if (confirm('Выйти из Google аккаунта? Локальные чаты останутся на устройстве.')) {
+    window.BaseCloud.signOut();
+  }
+};
+
+renderAccountUi();
+if (window.BaseCloud && window.BaseCloud.available()) {
+  window.BaseCloud.requestStatus();
+}
 
 let introSpinTimer = null;
 let introTypeTimer = null;

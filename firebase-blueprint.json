@@ -1,0 +1,58 @@
+{
+  "entities": {
+    "Chat": {
+      "title": "Chat",
+      "description": "A user-owned terminal chat conversation synced to Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning Google user."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short display title of the chat (max 200 chars)."
+        },
+        "clientCreatedMs": {
+          "type": "integer",
+          "description": "Client-side creation timestamp in epoch milliseconds."
+        },
+        "clientUpdatedMs": {
+          "type": "integer",
+          "description": "Client-side last-modified timestamp in epoch milliseconds for merge conflict resolution."
+        },
+        "messages": {
+          "type": "array",
+          "description": "Ordered list of chat message maps (max 500 messages; large binary attachment payloads stripped for Firestore size limits)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last update timestamp (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "clientCreatedMs",
+        "clientUpdatedMs",
+        "messages",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/chats/{chatId}": {
+      "schema": {
+        "$ref": "#/entities/Chat"
+      },
+      "description": "Per-user isolated chat history collection."
+    }
+  }
+}

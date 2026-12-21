@@ -1,0 +1,90 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidChat(data, userId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.title is string &&
+        data.title.size() <= 200 &&
+        data.clientCreatedMs is int &&
+        data.clientCreatedMs >= 0 &&
+        data.clientUpdatedMs is int &&
+        data.clientUpdatedMs >= 0 &&
+        data.messages is list &&
+        data.messages.size() <= 500 &&
+        (data.messages.size() == 0 || data.messages[0] is map) &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/chats/{chatId} {
+      allow get: if isOwner(userId) && isValidId(chatId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(chatId) &&
+        isValidChat(incoming(), userId) &&
+        incoming().keys().hasAll([
+          'userId',
+          'title',
+          'clientCreatedMs',
+          'clientUpdatedMs',
+          'messages',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId',
+          'title',
+          'clientCreatedMs',
+          'clientUpdatedMs',
+          'messages',
+          'createdAt',
+          'updatedAt'
+        ]);
+
+      allow update: if isOwner(userId) &&
+        isValidId(chatId) &&
+        isValidChat(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().clientCreatedMs == existing().clientCreatedMs &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'clientUpdatedMs',
+          'messages',
+          'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(chatId);
+    }
+  }
+}
