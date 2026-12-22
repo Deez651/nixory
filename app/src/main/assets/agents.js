@@ -33,6 +33,10 @@
   function shortModel(m) {
     const s = String(m || '').trim();
     if (!s) return 'модель';
+    if (window.modelMeta) {
+      const meta = window.modelMeta(s);
+      if (meta && meta.shortName) return meta.shortName;
+    }
     const tail = s.split('/').pop() || s;
     return tail.length > 26 ? tail.slice(0, 24) + '…' : tail;
   }
@@ -510,87 +514,125 @@
     const style = document.createElement('style');
     style.id = 'agentsRoomStyle';
     style.textContent = `
-      .agents-pill{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);color:var(--fg);font-size:12.5px;white-space:nowrap;flex-shrink:0}
+      .agents-pill{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 11px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);color:var(--fg);font-size:12px;white-space:nowrap;flex-shrink:0}
       .agents-pill .ico{color:var(--acc);width:15px;height:15px;flex-shrink:0}
       .agents-pill:hover,.agents-pill:active{border-color:var(--acc);background:var(--bg3)}
       .agents-pill.live{border-color:var(--acc);background:var(--acc-soft);color:var(--acc)}
-      @media(max-width:640px){.agents-pill .alb{display:none}.agents-pill{width:40px;padding:0;justify-content:center}}
+      @media(max-width:640px){.agents-pill .alb{display:none}.agents-pill{width:36px;height:36px;padding:0;justify-content:center}}
 
-      details.sa-prev{margin:4px 0 8px 16px;font-size:12px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
-      details.sa-prev summary{cursor:pointer;padding:8px 12px;color:var(--dim);list-style:none;display:flex;align-items:center;gap:6px;min-height:36px}
+      details.sa-prev{margin:4px 0 6px 12px;font-size:11.5px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+      details.sa-prev summary{cursor:pointer;padding:6px 10px;color:var(--dim);list-style:none;display:flex;align-items:center;gap:6px;min-height:32px}
       details.sa-prev summary::-webkit-details-marker{display:none}
       details.sa-prev summary::before{content:"▸";color:var(--acc)}
       details.sa-prev[open] summary::before{content:"▾"}
-      details.sa-prev div{padding:10px 12px;border-top:1px solid var(--line);white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--fg);line-height:1.55}
+      details.sa-prev div{padding:8px 10px;border-top:1px solid var(--line);white-space:pre-wrap;max-height:200px;overflow:auto;color:var(--fg);line-height:1.48}
 
       .ar-overlay{position:fixed;inset:0;z-index:45;background:var(--bg);display:none;flex-direction:column;height:100dvh}
-      .ar-overlay.open{display:flex;animation:fadeUp .16s ease}
-      .ar-head{height:60px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);background:rgba(11,11,10,.96)}
-      .ar-title{font-weight:600;font-size:14.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0}
-      .ar-status{font-size:11.5px;color:var(--mute);padding:4px 10px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+      .ar-overlay.open{display:flex;animation:fadeUp .15s ease}
+      .ar-head{height:48px;flex-shrink:0;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--bg)}
+      .ar-title{font-weight:600;font-size:13.5px;display:flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0;letter-spacing:-.01em}
+      .ar-status{font-size:10.5px;color:var(--mute);padding:2px 7px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
       .ar-status.run{color:var(--acc);border-color:var(--acc-b);background:var(--acc-soft)}
-      .ar-hright{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0}
+      .ar-hright{margin-left:auto;display:flex;align-items:center;gap:4px;flex-shrink:0}
+      .ar-hbtn{width:32px;height:32px;min-width:32px;min-height:32px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);color:var(--dim);display:inline-flex;align-items:center;justify-content:center;padding:0;flex-shrink:0}
+      .ar-hbtn .ico{width:15px;height:15px}
+      .ar-hbtn:hover,.ar-hbtn:active{border-color:var(--line2);color:var(--fg);background:var(--bg3)}
+      .ar-hbtn.on{border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
+      .ar-hbtn[hidden]{display:none!important}
+      .ar-hbtn.danger:hover{color:var(--err);border-color:var(--err)}
+      @media(max-width:400px){.ar-status.idle{display:none}}
 
-      .ar-cfg{flex-shrink:0;background:var(--bg2);border-bottom:1px solid var(--line);padding:12px 14px;max-height:46dvh;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+      .ar-cfg{flex-shrink:0;background:var(--bg2);border-bottom:1px solid var(--line);padding:10px 10px 11px;max-height:48dvh;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
       .ar-cfg[hidden]{display:none!important}
-      .ar-roster{display:flex;flex-direction:column;gap:8px}
-      .ar-row{display:grid;grid-template-columns:12px minmax(110px,1fr) minmax(130px,1.5fr) 76px 36px;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-md);padding:8px 10px}
+      .ar-roster{display:flex;flex-direction:column;gap:6px}
+      .ar-row{display:grid;grid-template-columns:8px minmax(120px,1.35fr) minmax(90px,1fr) 68px 30px;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 7px}
       @media(max-width:640px){
-        .ar-row{grid-template-columns:10px 1fr 36px;gap:6px}
-        .ar-row .ar-model{grid-column:2/4}
-        .ar-row .ar-eff{grid-column:2/3}
-        .ar-row .ar-del{grid-column:3/4;grid-row:1/2}
+        .ar-row{grid-template-columns:8px 1fr 68px 30px;gap:5px}
+        .ar-row .ar-mpick{grid-column:2/4}
+        .ar-row .ar-del{grid-column:4/5;grid-row:1/2}
+        .ar-row .ar-role{grid-column:2/3;grid-row:2/3}
+        .ar-row .ar-eff{grid-column:3/5;grid-row:2/3}
       }
-      .ar-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
-      .ar-inp,.ar-sel{width:100%;min-width:0;min-height:38px;padding:6px 10px;font-size:12.5px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--fg);outline:0}
+      .ar-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+      .ar-mpick{display:flex;align-items:center;gap:7px;width:100%;min-width:0;min-height:34px;padding:4px 9px 4px 6px;border-radius:var(--r-sm);background:var(--bg2);border:1px solid var(--line);color:var(--fg);text-align:left;font-size:12px}
+      .ar-mpick:hover,.ar-mpick:active{border-color:var(--acc);background:var(--bg3)}
+      .ar-mpick .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+      .ar-mpick .cv{color:var(--mute);font-size:10px;flex-shrink:0}
+      .ar-inp,.ar-sel{width:100%;min-width:0;min-height:32px;padding:4px 8px;font-size:11.5px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--fg);outline:0}
       .ar-inp:focus,.ar-sel:focus{border-color:var(--acc)}
-      .ar-del{width:36px;height:36px;border-radius:var(--r-pill);color:var(--mute);display:flex;align-items:center;justify-content:center}
+      .ar-del{width:30px;height:30px;border-radius:var(--r-pill);color:var(--mute);display:flex;align-items:center;justify-content:center;padding:0}
+      .ar-del .ico{width:14px;height:14px}
       .ar-del:hover:not(:disabled){color:var(--err);background:rgba(255,109,109,.12)}
       .ar-del:disabled{opacity:.3;cursor:default}
 
-      .ar-opts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-      .ar-opt{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;min-height:36px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);font-size:12px;color:var(--dim)}
-      .ar-opt input[type=checkbox]{accent-color:var(--acc);width:15px;height:15px}
+      .ar-opts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+      .ar-opts .btn-ghost{min-height:32px;padding:0 10px;font-size:11.5px}
+      .ar-opt{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;min-height:32px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);font-size:11.5px;color:var(--dim)}
+      .ar-opt input[type=checkbox]{accent-color:var(--acc);width:14px;height:14px}
       .ar-opt select{background:transparent;border:0;color:var(--fg);font:inherit;outline:0}
-      .ar-presets{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-      .ar-presets span{font-size:11px;color:var(--mute);margin-right:2px}
-      .ar-pbtn{padding:5px 10px;min-height:32px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);font-size:11.5px;color:var(--dim)}
+      .ar-presets{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+      .ar-presets span{font-size:10.5px;color:var(--mute);margin-right:2px}
+      .ar-pbtn{padding:4px 9px;min-height:28px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);font-size:11px;color:var(--dim)}
       .ar-pbtn:hover{border-color:var(--acc);color:var(--acc)}
 
-      .ar-live-strip{display:flex;flex-wrap:wrap;gap:6px;padding:6px 14px;border-bottom:1px solid var(--line);background:var(--bg2);flex-shrink:0}
+      .ar-live-strip{display:flex;gap:5px;overflow-x:auto;padding:5px 10px;border-bottom:1px solid var(--line);background:var(--bg2);flex-shrink:0;scrollbar-width:none}
+      .ar-live-strip::-webkit-scrollbar{display:none}
       .ar-live-strip[hidden]{display:none!important}
-      .ar-chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;padding:3px 9px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);color:var(--dim)}
+      .ar-chip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;padding:2px 8px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);color:var(--dim);white-space:nowrap;flex-shrink:0}
       .ar-chip.busy{color:var(--fg);border-color:var(--acc-b)}
-      .ar-chip.done{opacity:.65}
+      .ar-chip.done{opacity:.6}
 
-      .ar-feed{flex:1;overflow-y:auto;padding:16px 14px 20px;display:flex;flex-direction:column;gap:12px}
-      .ar-feed-inner{width:100%;max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-      .ar-empty{margin:28px auto;max-width:480px;text-align:center;padding:24px 20px;border:1px dashed var(--line2);border-radius:var(--r-lg);background:var(--bg2);color:var(--dim);font-size:13px;line-height:1.65}
-      .ar-empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:8px}
+      .ar-feed{flex:1;overflow-y:auto;padding:8px 10px 10px;display:flex;flex-direction:column}
+      .ar-feed-inner{width:100%;max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:7px}
+      .ar-empty{margin:24px auto;max-width:380px;text-align:center;padding:18px 16px;border:1px dashed var(--line2);border-radius:var(--r-md);background:var(--bg2);color:var(--dim);font-size:12px;line-height:1.55}
+      .ar-empty b{display:block;color:var(--fg);font-size:13.5px;margin-bottom:5px}
 
-      .ar-msg{background:var(--bg2);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:var(--r-md);padding:12px 14px;display:flex;flex-direction:column;gap:8px;animation:fadeUp .16s ease}
+      .ar-msg{background:var(--bg2);border:1px solid var(--line);border-left:2px solid var(--acc);border-radius:10px;padding:7px 10px 8px;display:flex;flex-direction:column;gap:4px;animation:fadeUp .14s ease}
       .ar-msg.user{background:var(--bg3);border-left-color:var(--fg)}
       .ar-msg.comment{background:var(--acc-soft);border-color:var(--acc-b);border-left-color:var(--acc)}
-      .ar-mhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
-      .ar-mrole{font-weight:600;color:var(--fg)}
-      .ar-mmod{color:var(--mute);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
-      .ar-mtag{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);color:var(--dim)}
+      .ar-msg .md{font-size:12.5px;line-height:1.48}
+      .ar-msg .md p{margin:0 0 5px}
+      .ar-msg .md p:last-child{margin-bottom:0}
+      .ar-msg .md pre{margin:6px 0;font-size:11.5px}
+      .ar-msg .md code{font-size:11.5px}
+      .ar-mhead{display:flex;align-items:center;gap:6px;min-height:22px;font-size:11.5px;min-width:0}
+      .ar-mrole{font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+      .ar-mtag{font-size:10px;padding:1px 6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--mute);flex-shrink:0;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ar-mtag.live{color:var(--acc);border-color:var(--acc-b);background:var(--acc-soft)}
-      .ar-mlog{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--dim);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 10px}
+      .ar-mright{margin-left:auto;display:flex;align-items:center;gap:4px;flex-shrink:0}
+      .ar-copy-ic{width:26px;height:26px;min-width:26px;min-height:26px;border-radius:7px;background:transparent;border:0;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;padding:0}
+      .ar-copy-ic .ico{width:13px;height:13px}
+      .ar-copy-ic:hover,.ar-copy-ic:active{color:var(--fg);background:var(--bg3)}
+      .ar-mlog{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--dim);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:5px 8px}
       .ar-mlog:empty{display:none}
-      .ar-macts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-      .ar-macts button{font-size:11.5px;padding:5px 10px;min-height:32px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);color:var(--dim);display:inline-flex;align-items:center;gap:5px}
-      .ar-macts button:hover{border-color:var(--acc);color:var(--fg)}
 
-      .ar-foot-bar{flex-shrink:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 14px;border-top:1px solid var(--line);background:var(--bg2);justify-content:center}
-      .ar-foot-bar[hidden]{display:none!important}
-      .ar-dock-wrap{flex-shrink:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}
-      .ar-dock{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:8px;background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r-lg);padding:10px 12px}
-      .ar-dock textarea{width:100%;background:none;border:0;outline:0;resize:none;color:var(--fg);font-size:13.5px;line-height:1.5;min-height:42px;max-height:130px;padding:2px 4px}
-      .ar-dock-row{display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-      .ar-dock-hint{margin-right:auto;font-size:11.5px;color:var(--mute)}
+      .ar-dock-wrap{flex-shrink:0;padding:7px 10px calc(8px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}
+      .ar-dock{max-width:860px;margin:0 auto;display:flex;align-items:flex-end;gap:6px;background:var(--bg2);border:1px solid var(--line2);border-radius:20px;padding:6px 6px 6px 12px}
+      .ar-dock:focus-within{border-color:var(--acc)}
+      .ar-dock textarea{flex:1;min-width:0;background:none;border:0;outline:0;resize:none;color:var(--fg);font-size:13px;line-height:1.42;min-height:22px;max-height:110px;padding:6px 0}
+      .ar-act{width:34px;height:34px;min-width:34px;min-height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;padding:0;flex-shrink:0}
+      .ar-act .ico{width:16px;height:16px}
+      .ar-act.run{background:var(--acc);color:var(--bg)}
+      .ar-act.run:hover{background:var(--acc-h)}
+      .ar-act.stop{background:var(--fg);color:var(--bg)}
+      .ar-act.comment{background:var(--acc-soft);color:var(--acc);border:1px solid var(--acc-b)}
+      .ar-act[hidden]{display:none!important}
     `;
     document.head.appendChild(style);
+  }
+
+  function syncActionVis() {
+    if (!roomEl) return;
+    const has = roomLog.length > 0;
+    roomEl.querySelector('#arCopyAll').hidden = !has;
+    roomEl.querySelector('#arToChat').hidden = !has;
+    roomEl.querySelector('#arClear').hidden = !has;
+  }
+
+  function autoSizeInput(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(110, Math.max(22, el.scrollHeight)) + 'px';
   }
 
   function buildRoomDom() {
@@ -603,13 +645,15 @@
     wrap.innerHTML = `
       <header class="ar-head">
         <span class="ar-title"><span class="acc">✻</span> Агенты</span>
-        <span class="ar-status" id="arStatus">Готово</span>
+        <span class="ar-status idle" id="arStatus">Готово</span>
         <div class="ar-hright">
-          <button class="ibtn" id="arToggleCfg" type="button">Состав</button>
-          <button class="ibtn ico-only" id="arClose" type="button" title="Закрыть">${ic('x')}</button>
+          <button class="ar-hbtn" id="arCopyAll" type="button" title="Копировать всё" hidden>${ic('copy')}</button>
+          <button class="ar-hbtn" id="arToChat" type="button" title="В основной чат" hidden>${ic('send')}</button>
+          <button class="ar-hbtn danger" id="arClear" type="button" title="Очистить" hidden>${ic('trash')}</button>
+          <button class="ar-hbtn" id="arToggleCfg" type="button" title="Состав моделей">${ic('sliders')}</button>
+          <button class="ar-hbtn" id="arClose" type="button" title="Закрыть">${ic('x')}</button>
         </div>
       </header>
-      <datalist id="arModelsList"></datalist>
       <section class="ar-cfg" id="arCfg">
         <div class="ar-roster" id="arRoster"></div>
         <div class="ar-opts">
@@ -637,20 +681,12 @@
       <div class="ar-feed" id="arFeed">
         <div class="ar-feed-inner" id="arFeedInner"></div>
       </div>
-      <div class="ar-foot-bar" id="arFootBar" hidden>
-        <button class="tbtn" id="arCopyAll" type="button">${ic('copy')} Копировать</button>
-        <button class="tbtn" id="arToChat" type="button">${ic('send')} В основной чат</button>
-        <button class="tbtn" id="arClear" type="button">${ic('trash')} Очистить</button>
-      </div>
       <div class="ar-dock-wrap">
         <div class="ar-dock">
-          <textarea id="arInput" rows="2" placeholder="Напишите свои цели — все выбранные модели запустятся параллельно и будут общаться вживую…"></textarea>
-          <div class="ar-dock-row">
-            <span class="ar-dock-hint" id="arHint">Параллельный режим без кругов · роли необязательны</span>
-            <button class="comment-btn" id="arCommentBtn" type="button" hidden>Написать в эфир</button>
-            <button class="btn stop" id="arStopBtn" type="button" hidden>${ic('stop')} Стоп</button>
-            <button class="btn" id="arRunBtn" type="button">${ic('send')} Запустить</button>
-          </div>
+          <textarea id="arInput" rows="1" placeholder="Цели для моделей…"></textarea>
+          <button class="ar-act comment" id="arCommentBtn" type="button" title="Отправить в эфир" hidden>${ic('send')}</button>
+          <button class="ar-act stop" id="arStopBtn" type="button" title="Стоп" hidden>${ic('stop')}</button>
+          <button class="ar-act run" id="arRunBtn" type="button" title="Запустить">${ic('send')}</button>
         </div>
       </div>
     `;
@@ -707,8 +743,10 @@
 
     const inputEl = wrap.querySelector('#arInput');
     if (roomCfg.task && !roomLog.length) inputEl.value = roomCfg.task;
+    autoSizeInput(inputEl);
     inputEl.addEventListener('input', () => {
       roomCfg.task = inputEl.value;
+      autoSizeInput(inputEl);
       saveCfg();
     });
     inputEl.addEventListener('keydown', e => {
@@ -737,17 +775,10 @@
       setRoomStatus('Готово', false);
     };
 
-    renderModelsDatalist();
     renderRoster();
     renderCfgVisibility();
     renderFeed();
     return wrap;
-  }
-
-  function renderModelsDatalist() {
-    if (!roomEl) return;
-    const dl = roomEl.querySelector('#arModelsList');
-    dl.innerHTML = safeModelList().map(m => '<option value="' + esc(m) + '"></option>').join('');
   }
 
   function renderCfgVisibility() {
@@ -766,20 +797,35 @@
     roomCfg.agents.forEach((ag, i) => {
       const row = document.createElement('div');
       row.className = 'ar-row';
+      const ico = window.modelIcon ? window.modelIcon(ag.model, 18) : '';
+      const label = ag.model ? shortModel(ag.model) : 'Выбрать модель';
       row.innerHTML = `
         <span class="ar-dot" style="background:${esc(ag.color)}"></span>
+        <button class="ar-mpick" type="button" title="${esc(ag.model || 'Выбрать модель')}">${ico}<span class="nm">${esc(label)}</span><span class="cv">▾</span></button>
         <input class="ar-inp ar-role" type="text" maxlength="40" value="${esc(ag.role)}" placeholder="Роль (необязательно)">
-        <input class="ar-inp ar-model" type="text" list="arModelsList" value="${esc(ag.model)}" placeholder="Model ID">
         <select class="ar-sel ar-eff" title="Effort">
           <option value="" ${ag.effort === '' ? 'selected' : ''}>Авто</option>
           <option value="low" ${ag.effort === 'low' ? 'selected' : ''}>Low</option>
           <option value="medium" ${ag.effort === 'medium' ? 'selected' : ''}>Med</option>
-          <option value="high" ${ag.effort === 'high' ? 'selected' : ''}>High</option>
+          <option value="high" ${ag.effort === 'high' ? 'selected' : ''}>Max</option>
         </select>
         <button class="ar-del" type="button" title="Удалить" ${roomCfg.agents.length <= MIN_AGENTS ? 'disabled' : ''}>${ic('x')}</button>
       `;
+      row.querySelector('.ar-mpick').onclick = () => {
+        if (window.openModelSheet) {
+          window.openModelSheet({
+            title: 'Модель агента',
+            selected: ag.model,
+            hideSettings: true,
+            onSelect: id => {
+              ag.model = id;
+              saveCfg();
+              renderRoster();
+            }
+          });
+        }
+      };
       row.querySelector('.ar-role').oninput = e => { ag.role = e.target.value; saveCfg(); };
-      row.querySelector('.ar-model').oninput = e => { ag.model = e.target.value.trim(); saveCfg(); };
       row.querySelector('.ar-eff').onchange = e => { ag.effort = e.target.value; saveCfg(); };
       row.querySelector('.ar-del').onclick = () => {
         if (roomCfg.agents.length <= MIN_AGENTS) return;
@@ -813,17 +859,15 @@
     const st = roomEl.querySelector('#arStatus');
     st.textContent = text;
     st.classList.toggle('run', !!running);
+    st.classList.toggle('idle', !running);
     const pill = document.getElementById('agentsBtn');
     if (pill) pill.classList.toggle('live', !!running);
     roomEl.querySelector('#arRunBtn').hidden = !!running;
     roomEl.querySelector('#arStopBtn').hidden = !running;
     roomEl.querySelector('#arCommentBtn').hidden = !running;
     roomEl.querySelector('#arInput').placeholder = running
-      ? 'Сообщение в общий чат — все модели сразу услышат…'
-      : 'Напишите свои цели — все выбранные модели запустятся параллельно и будут общаться вживую…';
-    roomEl.querySelector('#arHint').textContent = running
-      ? 'Параллельный эфир: модели слушают друг друга и ваши сообщения'
-      : 'Параллельный режим без кругов · роли необязательны';
+      ? 'Написать в эфир…'
+      : 'Цели для моделей…';
   }
 
   function renderMsgCard(m, isLive) {
@@ -838,19 +882,31 @@
   function updateMsgCard(card, m, isLive) {
     let head = card.querySelector('.ar-mhead');
     if (!head) {
-      card.innerHTML = '<div class="ar-mhead"></div><div class="ar-mlog"></div><div class="md"></div><div class="ar-macts"></div>';
+      card.innerHTML = '<div class="ar-mhead"></div><div class="ar-mlog"></div><div class="md"></div>';
       head = card.querySelector('.ar-mhead');
     }
-    const dot = m.kind === 'agent' && m.color
-      ? '<span class="ar-dot" style="background:' + esc(m.color) + '"></span>'
-      : '';
-    const showModel = m.model && m.model !== m.role;
-    head.innerHTML = dot
-      + '<span class="ar-mrole">' + esc(m.role || shortModel(m.model)) + '</span>'
-      + (showModel ? '<span class="ar-mmod">' + esc(m.model) + '</span>' : '')
-      + (isLive
-        ? '<span class="ar-mtag live">в эфире…</span>'
-        : (m.tag ? '<span class="ar-mtag">' + esc(m.tag) + '</span>' : ''));
+    const meta = (m.model && window.modelMeta) ? window.modelMeta(m.model) : null;
+    const iconHtml = (m.kind === 'agent' && m.model && window.modelIcon)
+      ? window.modelIcon(m.model, 20)
+      : (m.kind === 'agent' && m.color ? '<span class="ar-dot" style="background:' + esc(m.color) + '"></span>' : '');
+    const rawRole = String(m.role || '').trim();
+    const isSlug = m.model && (rawRole === m.model || rawRole === m.model.split('/').pop());
+    const displayName = m.kind === 'agent'
+      ? ((!rawRole || isSlug) ? (meta ? meta.shortName : shortModel(m.model)) : rawRole)
+      : (rawRole || 'Вы');
+    const tagText = isLive ? 'пишет…' : (m.tag || (m.kind === 'agent' && meta && meta.tag ? meta.tag : ''));
+    const canCopy = !isLive && !!m.content;
+
+    head.innerHTML = iconHtml
+      + '<span class="ar-mrole">' + esc(displayName) + '</span>'
+      + (tagText ? '<span class="ar-mtag' + (isLive ? ' live' : '') + '">' + esc(tagText) + '</span>' : '')
+      + '<span class="ar-mright">'
+      + (canCopy ? '<button class="ar-copy-ic" type="button" data-copy="1" title="Копировать">' + ic('copy') + '</button>' : '')
+      + '</span>';
+    if (canCopy) {
+      const cbtn = head.querySelector('[data-copy]');
+      if (cbtn) cbtn.onclick = () => copyText(m.content);
+    }
 
     const logBox = card.querySelector('.ar-mlog');
     const acts = m.activity || [];
@@ -884,18 +940,6 @@
       errEl.textContent = '⎿  ' + m.error;
       md.appendChild(errEl);
     }
-
-    const foot = card.querySelector('.ar-macts');
-    if (!isLive && m.content) {
-      if (!foot.dataset.ready) {
-        foot.dataset.ready = '1';
-        foot.innerHTML = '<button type="button" data-copy="1">' + ic('copy') + 'Копировать</button>';
-        foot.querySelector('[data-copy]').onclick = () => copyText(m.content);
-      }
-    } else {
-      foot.innerHTML = '';
-      foot.dataset.ready = '';
-    }
   }
 
   function scrollFeedIfNearBottom(force) {
@@ -909,9 +953,9 @@
     if (!roomEl) return;
     const inner = roomEl.querySelector('#arFeedInner');
     inner.innerHTML = '';
-    roomEl.querySelector('#arFootBar').hidden = roomLog.length === 0;
+    syncActionVis();
     if (!roomLog.length) {
-      inner.innerHTML = '<div class="ar-empty"><b>Параллельная комната моделей</b>Выберите 2–5 моделей (роли необязательны — можете просто написать свои цели прямо внизу) и нажмите «Запустить». Модели стартуют одновременно, читают сообщения друг друга, спорят и работают без всяких кругов.</div>';
+      inner.innerHTML = '<div class="ar-empty"><b>Параллельная комната моделей</b>Выберите 2–5 моделей в составе (роли необязательны) и напишите цели снизу. Модели работают одновременно и видят сообщения друг друга.</div>';
       return;
     }
     roomLog.forEach(m => inner.appendChild(renderMsgCard(m, false)));
@@ -924,6 +968,7 @@
     const txt = inputEl.value.trim();
     if (!txt) { inputEl.focus(); return; }
     inputEl.value = '';
+    autoSizeInput(inputEl);
     roomCfg.task = '';
     saveCfg();
     const cm = {
@@ -940,7 +985,7 @@
     };
     roomLog.push(cm);
     roomEl.querySelector('#arFeedInner').appendChild(renderMsgCard(cm, false));
-    roomEl.querySelector('#arFootBar').hidden = false;
+    syncActionVis();
     scrollFeedIfNearBottom(true);
     saveLog();
     notifyRoomChange();
@@ -1035,6 +1080,7 @@
     roomCfgOpen = false;
     renderCfgVisibility();
     inputEl.value = '';
+    autoSizeInput(inputEl);
     roomCfg.task = '';
     saveCfg();
 
@@ -1055,7 +1101,7 @@
     };
     roomLog.push(userEntry);
     inner.appendChild(renderMsgCard(userEntry, false));
-    roomEl.querySelector('#arFootBar').hidden = false;
+    syncActionVis();
     scrollFeedIfNearBottom(true);
     saveLog();
 
@@ -1084,7 +1130,7 @@
       renderLiveStrip(agentStates);
       const busyCount = agentStates.filter(s => s.state === 'busy').length;
       const limitLbl = maxMsgs > 0 ? (totalAgentMsgs + '/' + maxMsgs) : String(totalAgentMsgs);
-      setRoomStatus('В эфире: ' + busyCount + '/' + activeAgents.length + ' · ' + limitLbl, true);
+      setRoomStatus(busyCount + '/' + activeAgents.length + ' · ' + limitLbl, true);
     };
     refreshStatus();
 
@@ -1254,7 +1300,7 @@
 
   window.openAgentsRoom = () => {
     const el = buildRoomDom();
-    renderModelsDatalist();
+    renderRoster();
     el.classList.add('open');
     scrollFeedIfNearBottom(true);
   };
