@@ -5,8 +5,10 @@
   var origFetch = window.fetch ? window.fetch.bind(window) : null;
   var reqSeq = 0;
   var browserSeq = 0;
+  var buildSeq = 0;
   var pendingReqs = Object.create(null);
   var pendingBrowser = Object.create(null);
+  var pendingBuild = Object.create(null);
   var blobStore = new Map();
 
   function getBridge() {
@@ -102,6 +104,21 @@
       if (typeof window.__baseBrowserState === 'function') {
         try { window.__baseBrowserState(msg); } catch (e) {}
       }
+      return;
+    }
+    if (msg.type === 'user_comment') {
+      if (typeof window.__baseLiveComment === 'function') {
+        try { window.__baseLiveComment(msg.text || ''); } catch (e) {}
+      }
+      return;
+    }
+    if (msg.type === 'file_build_result') {
+      var fp = pendingBuild[msg.id];
+      if (!fp) return;
+      delete pendingBuild[msg.id];
+      clearTimeout(fp.timer);
+      if (msg.ok) fp.resolve(msg.data || {});
+      else fp.reject(new Error((msg.data && msg.data.message) || 'Ошибка сборки файла'));
       return;
     }
     if (!msg.id) return;
@@ -530,6 +547,37 @@
           delete pendingBrowser[id];
           clearTimeout(entry.timer);
           reject(new Error('Не удалось передать команду браузеру'));
+        }
+      });
+    }
+  };
+
+  window.BaseFileBuilder = {
+    available: function () { return !!getBridge(); },
+    build: function (params, signal) {
+      attachListener();
+      var bridge = getBridge();
+      if (!bridge) return Promise.reject(new Error('Сборка файлов недоступна'));
+      if (signal && signal.aborted) return Promise.reject(makeAbortError());
+      return new Promise(function (resolve, reject) {
+        var id = 'f' + (++buildSeq);
+        var entry = { resolve: resolve, reject: reject, timer: null };
+        entry.timer = setTimeout(function () {
+          if (!pendingBuild[id]) return;
+          delete pendingBuild[id];
+          reject(new Error('Таймаут сборки файла'));
+        }, 45000);
+        pendingBuild[id] = entry;
+        try {
+          bridge.postMessage(JSON.stringify({
+            type: 'file_build',
+            id: id,
+            params: params || {}
+          }));
+        } catch (e) {
+          delete pendingBuild[id];
+          clearTimeout(entry.timer);
+          reject(new Error('Не удалось передать запрос сборки файла'));
         }
       });
     }

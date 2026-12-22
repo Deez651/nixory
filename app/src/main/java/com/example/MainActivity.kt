@@ -271,15 +271,7 @@ class MainActivity : ComponentActivity() {
       )
     }
 
-    val sendBridgeEvent: (JSONObject) -> Unit = { event ->
-      mainHandler.post {
-        try {
-          bridgeReplyProxy?.postMessage(event.toString())
-        } catch (_: IllegalStateException) {
-          // WebView frame detached or navigated away
-        }
-      }
-    }
+    val sendBridgeEvent: (JSONObject) -> Unit = ::emitBridgeEvent
 
     httpClient = NativeHttpClient(sendBridgeEvent)
     cloudSync = CloudSyncController(this, lifecycleScope, sendBridgeEvent)
@@ -620,6 +612,49 @@ class MainActivity : ComponentActivity() {
       }
       "browser_hide" -> {
         if (::aiBrowser.isInitialized) aiBrowser.hide()
+      }
+      "file_build" -> {
+        val reqId = json.optString("id", "")
+        val params = json.optJSONObject("params") ?: JSONObject()
+        lifecycleScope.launch {
+          val res = FileBuilder.buildAndSave(this@MainActivity, params) { filename, mimeType, tempFile ->
+            if (pendingSaveFile == null && pendingSaveTempFile == null) {
+              pendingSaveTempFile = tempFile
+              pendingSaveTempName = filename
+              val createIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = mimeType
+                putExtra(Intent.EXTRA_TITLE, filename)
+              }
+              try {
+                createDocumentLauncher.launch(createIntent)
+              } catch (_: Exception) {
+                tempFile.delete()
+                pendingSaveTempFile = null
+                Toast.makeText(this@MainActivity, R.string.download_error, Toast.LENGTH_SHORT).show()
+              }
+            } else {
+              tempFile.delete()
+            }
+          }
+          emitBridgeEvent(
+            JSONObject()
+              .put("type", "file_build_result")
+              .put("id", reqId)
+              .put("ok", res.optBoolean("ok", false))
+              .put("data", res)
+          )
+        }
+      }
+    }
+  }
+
+  private fun emitBridgeEvent(event: JSONObject) {
+    mainHandler.post {
+      try {
+        bridgeReplyProxy?.postMessage(event.toString())
+      } catch (_: IllegalStateException) {
+        // WebView frame detached or navigated away
       }
     }
   }

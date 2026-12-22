@@ -137,10 +137,17 @@ input,textarea{font:inherit;color:inherit;border-radius:var(--r-sm)}
 .ti .ta{color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 .tr{padding-left:18px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ti.fail+.tr{color:var(--err)}
+.ti.comment .b{color:var(--acc)}
+.ti.comment .tn{color:var(--acc)}
+.ti.comment+.tr{color:var(--fg)}
 .log-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .log-bar span{font-size:11px;color:var(--mute)}
 .watch-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;min-height:34px;border-radius:var(--r-pill);border:1px solid var(--acc);background:var(--acc-soft);color:var(--acc);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
 .watch-btn:hover{background:var(--acc);color:var(--bg)}
+.comment-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:var(--r-pill);border:1px solid var(--acc);background:var(--acc-soft);color:var(--acc);font:inherit;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0}
+.comment-btn[hidden]{display:none}
+.comment-btn:disabled{opacity:.4;cursor:default}
+.comment-btn:hover:not(:disabled){background:var(--acc);color:var(--bg)}
 .ask{border:1px solid var(--acc);background:var(--bg2);border-radius:var(--r-md);padding:14px;margin:6px 0 12px;font-size:12.5px}
 .ask .q b{color:var(--acc);font-weight:600}
 .ask pre{color:var(--dim);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;white-space:pre-wrap;word-break:break-all;max-height:160px;overflow:auto;margin:10px 0;font:inherit;font-size:12px}
@@ -446,6 +453,7 @@ input[type=range]{width:100%;accent-color:var(--acc);margin-top:4px}
             </div>
             <button class="pill-tool" id="mcpBtn" type="button" data-i="plug" title="MCP инструменты"><span class="plb">MCP</span><span class="n" id="mcpBtnN"></span></button>
             <span class="cc" id="charCount"></span>
+            <button class="comment-btn" id="commentBtn" type="button" hidden title="Отправить комментарий ИИ без остановки работы">Коммент</button>
             <button class="btn" id="sendBtn" type="button" disabled></button>
           </div>
         </div>
@@ -793,8 +801,27 @@ function splitThink(text) {
   return { think: m[1], content: m[2] ? text.slice(m.index + m[0].length).trimStart() : '' };
 }
 
-const MIME = { html: 'text/html', htm: 'text/html', svg: 'image/svg+xml', json: 'application/json', csv: 'text/csv', md: 'text/markdown', txt: 'text/plain', js: 'text/javascript', css: 'text/css', xml: 'application/xml', py: 'text/x-python' };
-const LANG_EXT = { javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts', python: 'py', py: 'py', html: 'html', css: 'css', json: 'json', bash: 'sh', sh: 'sh', shell: 'sh', markdown: 'md', md: 'md', sql: 'sql', yaml: 'yml', yml: 'yml', xml: 'xml', java: 'java', cpp: 'cpp', c: 'c', csharp: 'cs', go: 'go', rust: 'rs', php: 'php', ruby: 'rb', csv: 'csv', svg: 'svg', jsx: 'jsx', tsx: 'tsx', kotlin: 'kt', swift: 'swift' };
+const MIME = {
+  html: 'text/html', htm: 'text/html', svg: 'image/svg+xml', json: 'application/json', geojson: 'application/json',
+  csv: 'text/csv', tsv: 'text/tab-separated-values', md: 'text/markdown', txt: 'text/plain',
+  js: 'text/javascript', mjs: 'text/javascript', ts: 'text/plain', jsx: 'text/plain', tsx: 'text/plain',
+  css: 'text/css', xml: 'application/xml', rss: 'application/xml', atom: 'application/xml', gpx: 'application/xml', kml: 'application/xml',
+  py: 'text/x-python', kt: 'text/plain', java: 'text/plain', c: 'text/plain', cpp: 'text/plain', cs: 'text/plain',
+  go: 'text/plain', rs: 'text/plain', php: 'text/plain', rb: 'text/plain', sh: 'text/plain', bat: 'text/plain', ps1: 'text/plain',
+  sql: 'text/plain', yaml: 'text/plain', yml: 'text/plain', toml: 'text/plain', ini: 'text/plain', conf: 'text/plain', log: 'text/plain',
+  tex: 'text/plain', rtf: 'application/rtf', ics: 'text/calendar', vcf: 'text/vcard', srt: 'text/plain', vtt: 'text/plain',
+  zip: 'application/zip', pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+};
+const LANG_EXT = {
+  javascript: 'js', js: 'js', mjs: 'mjs', typescript: 'ts', ts: 'ts', python: 'py', py: 'py',
+  html: 'html', css: 'css', json: 'json', geojson: 'geojson', bash: 'sh', sh: 'sh', shell: 'sh', bat: 'bat', powershell: 'ps1', ps1: 'ps1',
+  markdown: 'md', md: 'md', sql: 'sql', yaml: 'yml', yml: 'yml', toml: 'toml', ini: 'ini', xml: 'xml',
+  java: 'java', cpp: 'cpp', c: 'c', csharp: 'cs', go: 'go', rust: 'rs', php: 'php', ruby: 'rb',
+  csv: 'csv', tsv: 'tsv', svg: 'svg', jsx: 'jsx', tsx: 'tsx', kotlin: 'kt', swift: 'swift',
+  ics: 'ics', vcard: 'vcf', vcf: 'vcf', srt: 'srt', vtt: 'vtt', latex: 'tex', tex: 'tex', rtf: 'rtf', gpx: 'gpx', kml: 'kml'
+};
 
 window.__baseDownloadEvent = function (msg) {
   if (!msg) return;
@@ -873,7 +900,7 @@ function parseFileBlocks(rawText, live) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!inFile) {
-      const openM = line.match(/^[ \t]*(`{3,}|~{3,})[ \t]*(?:file:[ \t]*([^\n`~]+?)|[a-z0-9_+-]+[ \t]+(?:file|filename|title)[=:][ \t]*["']?([^\n`~"']+?)["']?|[a-z0-9_+-]+:([^\s`~]+\.[a-z0-9]{1,8})|([^\s`~:]+\.(?:html?|svg|md|txt|csv|json|js|mjs|ts|css|py|xml|ya?ml|sh|sql)))[ \t]*$/i);
+      const openM = line.match(/^[ \t]*(`{3,}|~{3,})[ \t]*(?:file:[ \t]*([^\n`~]+?)|[a-z0-9_+-]+[ \t]+(?:file|filename|title)[=:][ \t]*["']?([^\n`~"']+?)["']?|[a-z0-9_+-]+:([^\s`~]+\.[a-z0-9]{1,10})|([^\s`~:]+\.(?:html?|svg|md|txt|csv|tsv|json|geojson|js|mjs|ts|tsx|jsx|css|py|kt|java|c|cpp|h|cs|go|rs|php|rb|xml|rss|atom|gpx|kml|ya?ml|toml|ini|conf|cfg|log|sh|bat|ps1|sql|ics|vcf|srt|vtt|tex|rtf)))[ \t]*$/i);
       if (openM) {
         inFile = true;
         fenceChar = openM[1][0];
@@ -1147,8 +1174,8 @@ function updateAi(el, m, live) {
   const actsArr = m.activity || [];
   const logEl = el.querySelector('.log');
   let logHtml = actsArr.map(a => {
-    const cls = !a.done ? 'run' : a.failed ? 'fail' : 'ok';
-    const res = !a.done ? (a.info || 'выполняется') : (a.info || (a.failed ? 'ошибка' : 'готово'));
+    const cls = a.type === 'comment' ? 'comment' : !a.done ? 'run' : a.failed ? 'fail' : 'ok';
+    const res = a.type === 'comment' ? (a.info || '') : !a.done ? (a.info || 'выполняется') : (a.info || (a.failed ? 'ошибка' : 'готово'));
     return '<div class="ti ' + cls + '"><span class="b">●</span><span class="tn">' + esc(actLabel(a)) + '</span><span class="ta">' + esc(a.q || '') + '</span></div><div class="tr">⎿  ' + esc(res) + '</div>';
   }).join('');
   if (actsArr.some(a => a.type === 'browser') && hasBrowser()) {
@@ -1462,6 +1489,97 @@ const BROWSER_TOOLS = [
           url: { type: 'string', description: 'URL файла (если не указан — текущий URL браузера)' },
           filename: { type: 'string', description: 'Имя файла при сохранении (необязательно)' }
         }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_move',
+      description: 'Переместить видимый курсор ИИ в координаты (x, y) экрана браузера.',
+      parameters: {
+        type: 'object',
+        properties: {
+          x: { type: 'integer', description: 'Координата X (в пикселях viewport)' },
+          y: { type: 'integer', description: 'Координата Y (в пикселях viewport)' },
+          label: { type: 'string', description: 'Короткая подпись рядом с курсором' }
+        },
+        required: ['x', 'y']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_click_xy',
+      description: 'Навести видимый курсор ИИ в точку (x, y) и кликнуть реальным событием мыши.',
+      parameters: {
+        type: 'object',
+        properties: {
+          x: { type: 'integer', description: 'Координата X (в пикселях viewport)' },
+          y: { type: 'integer', description: 'Координата Y (в пикселях viewport)' }
+        },
+        required: ['x', 'y']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_screenshot',
+      description: 'Сделать визуальный снимок (скриншот) текущего окна браузера, чтобы увидеть дизайн, картинки, кнопки, графики или проверку на странице.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_request_human',
+      description: 'Открыть окно браузера для пользователя и попросить вручную пройти капчу, 2FA или вход в аккаунт. После нажатия «Готово» работа продолжится.',
+      parameters: {
+        type: 'object',
+        properties: {
+          reason: { type: 'string', description: 'Что нужно сделать пользователю' }
+        },
+        required: ['reason']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_toggle_desktop',
+      description: 'Переключить режим браузера: ПК (desktop) или мобильный.',
+      parameters: {
+        type: 'object',
+        properties: {
+          enabled: { type: 'boolean', description: 'true = режим ПК, false = мобильный' }
+        },
+        required: ['enabled']
+      }
+    }
+  }
+];
+
+const hasFileBuilder = () => !!(window.BaseFileBuilder && typeof window.BaseFileBuilder.available === 'function' && window.BaseFileBuilder.available());
+const FILE_TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'create_file',
+      description: 'Собрать и сразу сохранить файл (до 40 МБ) в «Загрузки» устройства. Поддерживает zip (несколько файлов в архив), pdf (многостраничный UTF-8 документ), docx (Word), xlsx (Excel из rows), а также любые текстовые/код/данные форматы: html, css, js, ts, json, geojson, csv, tsv, xml, svg, md, txt, py, kt, java, sql, yaml, toml, ini, sh, ics, vcf, srt, vtt, rtf, tex, gpx, kml.',
+      parameters: {
+        type: 'object',
+        properties: {
+          filename: { type: 'string', description: 'Имя файла с расширением (например, report.pdf, data.xlsx, project.zip, doc.docx)' },
+          format: { type: 'string', description: 'Формат/расширение: zip, pdf, docx, xlsx, html, csv, json, md, txt и т.д.' },
+          title: { type: 'string', description: 'Заголовок (для pdf/docx)' },
+          content: { type: 'string', description: 'Текстовое содержимое (для pdf, docx, csv fallback или текстовых/код форматов)' },
+          sheet_name: { type: 'string', description: 'Название листа (для xlsx)' },
+          rows: { type: 'array', description: 'Двумерный массив строк/ячеек для xlsx', items: { type: 'array', items: { type: 'string' } } },
+          files: { type: 'array', description: 'Список файлов для zip-архива [{name, content}]', items: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' } }, required: ['name', 'content'] } }
+        },
+        required: ['filename']
       }
     }
   }
@@ -2017,30 +2135,40 @@ function askApproval(el, aiId, srv, tool, args, signal) {
   });
 }
 
-async function runTool(tc, ai, live, canOpen, el, signal, discoveredUrls) {
+async function runTool(tc, ai, live, canOpen, el, signal, discoveredUrls, pendingImages) {
   let args = {}; try { args = JSON.parse(tc.function.arguments || '{}') || {}; } catch (e) {}
   const name = tc.function.name;
   const m = mcpMap[name];
   const isBrowser = name.startsWith('browser_') && hasBrowser();
+  const isFileBuild = name === 'create_file' && hasFileBuilder();
   const browserLabels = {
     browser_open: 'Браузер',
     browser_scroll: 'Прокрутка',
     browser_read: 'Чтение страницы',
     browser_click: 'Клик',
+    browser_click_xy: 'Клик (курсор)',
+    browser_move: 'Курсор',
     browser_type: 'Ввод',
     browser_back: 'Назад',
+    browser_screenshot: 'Скриншот',
+    browser_request_human: 'Ожидание пользователя',
+    browser_toggle_desktop: 'Режим ПК/Моб',
     browser_download: 'Скачивание'
   };
   let q0 = ''; try { q0 = JSON.stringify(args); } catch (e) {}
   const act = m ? { type: 'mcp', label: m.srv.name + '.' + m.tool, q: q0.slice(0, 160), done: false }
+    : isFileBuild ? { type: 'file', label: 'Сборка файла', q: String(args.filename || args.format || ''), done: false }
     : isBrowser ? {
       type: 'browser',
       label: browserLabels[name] || 'Браузер',
       q: name === 'browser_open' || name === 'browser_download' ? hostOf(args.url || '')
         : name === 'browser_scroll' ? (args.to_bottom ? 'в самый низ' : args.to_top ? 'вверх' : (args.direction === 'up' ? 'вверх' : 'вниз'))
         : name === 'browser_click' ? String(args.text || (args.ref ? '#' + args.ref : args.selector || ''))
+        : name === 'browser_click_xy' || name === 'browser_move' ? (Math.round(args.x || 0) + ', ' + Math.round(args.y || 0))
         : name === 'browser_type' ? String(args.text || '').slice(0, 60)
         : name === 'browser_read' ? (args.mode === 'interactive' ? 'ссылки и кнопки' : 'offset ' + (args.offset || 0))
+        : name === 'browser_request_human' ? String(args.reason || '').slice(0, 60)
+        : name === 'browser_toggle_desktop' ? (args.enabled ? 'ПК' : 'Моб')
         : '',
       done: false
     }
@@ -2062,6 +2190,11 @@ async function runTool(tc, ai, live, canOpen, el, signal, discoveredUrls) {
       out = mcpText(r) || '(пустой результат)';
       act.failed = !!(r && r.isError);
       act.info = act.failed ? 'инструмент вернул ошибку' : 'результат: ' + num(out.length) + ' симв.';
+    } else if (isFileBuild) {
+      const data = await window.BaseFileBuilder.build(args, signal);
+      act.failed = !data.ok;
+      act.info = data.ok ? ('сохранено: ' + (data.saved_as || data.filename) + (data.size_bytes ? ' · ' + fmtSize(data.size_bytes) : '')) : (data.message || 'ошибка');
+      out = JSON.stringify(data);
     } else if (isBrowser) {
       const action = name.slice('browser_'.length);
       if (action === 'open' && !canOpen(args.url)) {
@@ -2075,27 +2208,43 @@ async function runTool(tc, ai, live, canOpen, el, signal, discoveredUrls) {
       if (data && Array.isArray(data.elements) && discoveredUrls) {
         data.elements.forEach(item => { if (item && item.href && /^https?:\/\//i.test(item.href)) discoveredUrls.add(normSearchUrl(item.href)); });
       }
-      if (action === 'download') {
+      if (action === 'screenshot' && data && data.image_data_url) {
+        if (pendingImages) pendingImages.push({ url: data.image_data_url, pageUrl: data.url || '', title: data.title || '' });
+        act.info = 'снимок ' + (data.width || 0) + '×' + (data.height || 0);
+        out = JSON.stringify({ ok: true, url: data.url, title: data.title, width: data.width, height: data.height, note: 'Скриншот передан следом как изображение.' });
+      } else if (action === 'download') {
         act.failed = !data.ok;
         act.info = data.ok ? ('скачано: ' + (data.saved_as || data.filename || 'файл') + (data.size_bytes ? ' · ' + fmtSize(data.size_bytes) : '')) : (data.message || 'ошибка');
+        out = JSON.stringify(data);
       } else if (action === 'read' && data.total_length !== undefined) {
         const endPos = (data.offset || 0) + (data.returned_length || 0);
         act.info = 'прочитано: ' + num(data.offset || 0) + '–' + num(endPos) + ' из ' + num(data.total_length) + (data.has_more ? '…' : '');
+        out = JSON.stringify(data);
       } else if (action === 'read' && Array.isArray(data.elements)) {
         act.info = 'элементов: ' + data.elements.length;
+        out = JSON.stringify(data);
       } else if (action === 'scroll') {
         act.info = 'позиция: ' + num(data.scroll_y || 0) + ' / ' + num(data.scroll_height || 0) + (data.at_bottom ? ' (конец)' : '');
-      } else if (action === 'click') {
+        out = JSON.stringify(data);
+      } else if (action === 'click' || action === 'click_xy') {
         act.info = (data.navigated ? 'переход: ' : 'клик: ') + (data.title || data.clicked || 'ok');
+        out = JSON.stringify(data);
       } else if (action === 'open') {
-        act.info = (data.title || hostOf(data.url || '')) + ' · ' + num(data.scroll_height || 0) + 'px';
+        act.info = (data.title || hostOf(data.url || '')) + (data.desktop ? ' · ПК' : ' · Моб') + ' · ' + num(data.scroll_height || 0) + 'px';
+        out = JSON.stringify(data);
+      } else if (action === 'request_human') {
+        act.info = data.human_completed ? 'пользователь продолжил' : 'таймаут ожидания';
+        out = JSON.stringify(data);
+      } else if (action === 'toggle_desktop') {
+        act.info = data.desktop ? 'включён режим ПК' : 'включён мобильный режим';
+        out = JSON.stringify(data);
       } else {
         act.info = data.title || 'готово';
+        out = JSON.stringify(data);
       }
       if (data && data.last_download && data.last_download.message) {
         act.info += ' · ' + data.last_download.message;
       }
-      out = JSON.stringify(data);
     } else if (name === 'web_search') {
       const res = await webSearch(args.query, { max_results: args.max_results, site: args.site });
       res.results.forEach(r => { addSource(ai, r); if (discoveredUrls) discoveredUrls.add(normSearchUrl(r.url)); });
@@ -2131,12 +2280,15 @@ async function injectSearch(userMsg, ai, apiMsgs, live) {
 
 function systemPrompt(toolsMode, hasMcp) {
   const parts = [
-    'Файлы выводи сразу блоком:\n```file:имя.расширение\nсодержимое\n```\nКаждый такой блок автоматически создаёт карточку с кнопкой «Скачать». Не пиши фейковые ссылки для скачивания.',
+    'Файлы выводи сразу блоком:\n```file:имя.расширение\nсодержимое\n```\nКаждый такой блок создаёт карточку с кнопкой «Скачать». Не пиши фейковые ссылки.',
     'Входящие файлы передаются в <file name="...">.'
   ];
+  if (hasFileBuilder() && toolsMode) {
+    parts.push('Для бинарных/офисных форматов и архивов (zip, pdf, docx, xlsx) или прямого сохранения любых форматов (csv, tsv, json, geojson, ics, vcf, srt, vtt, xml, svg, md, html, sql, yaml, toml и т.д.) вызывай create_file.');
+  }
   if (settings.search) parts.push(toolsMode
     ? (hasBrowser()
-      ? 'Инструменты: web_search({query, max_results, site}), open_url({url, offset, limit}) для быстрого постраничного чтения (вызывай с next_offset пока has_more === true), а также своя среда браузера: browser_open, browser_scroll, browser_read(mode="text"|"interactive"), browser_click, browser_type, browser_back, browser_download (файлы до 40 МБ в Загрузки). Пользователь может смотреть браузер в реальном времени.'
+      ? 'Инструменты: web_search({query, max_results, site}), open_url({url, offset, limit}) для постраничного чтения (next_offset/has_more), а также ПК-среда браузера с видимым курсором: browser_open, browser_scroll, browser_read(mode="text"|"interactive"), browser_click, browser_move, browser_click_xy, browser_type, browser_back, browser_screenshot (визуальный снимок экрана), browser_toggle_desktop, browser_download (до 40 МБ). При капче или входе вызывай browser_request_human({reason}), чтобы пользователь прошёл проверку вручную. Пользователь может присылать живые комментарии во время работы — учитывай их сразу.'
       : 'Инструменты: web_search({query, max_results, site}) и open_url({url, offset, limit}). Для длинных страниц вызывай open_url повторно с offset = next_offset, пока has_more === true.')
     : 'К сообщению приложены результаты web_search.');
   if (hasMcp) parts.push('Внешние инструменты начинаются с mcp_.');
@@ -2275,12 +2427,28 @@ async function generate(chat) {
     const sn = normSearchUrl(u);
     return !!n && (userUrls.includes(n) || ai.sources.some(x => norm(x.url) === n) || discoveredUrls.has(sn));
   };
+  const liveComments = [];
+  let activeLiveAi = ai;
+  window.__baseLiveComment = text => {
+    const clean = String(text || '').trim();
+    if (!clean || !controller || activeAiId !== activeLiveAi.id) return;
+    liveComments.push(clean);
+    activeLiveAi.activity.push({ type: 'comment', label: 'Комментарий', q: clean, info: 'передано ИИ', done: true });
+    live();
+    note('комментарий передан ИИ');
+  };
+  const flushLiveComments = () => {
+    if (!liveComments.length) return;
+    const batch = liveComments.splice(0, liveComments.length);
+    apiMsgs.push({ role: 'user', content: '[Комментарий пользователя во время работы — учти немедленно]:\n' + batch.join('\n') });
+  };
   const noToolsNote = () => ai.activity.push({ type: 'note', label: 'MCP', q: '', info: 'эта модель не поддерживает инструменты', done: true, failed: true });
   try {
     if (mcpServers.some(s => s.on)) await ensureMcp(ai, live);
     const mcpList = mcpTools();
     const webTools = settings.search ? TOOLS.concat(hasBrowser() ? BROWSER_TOOLS : []) : [];
-    const toolList = webTools.concat(mcpList);
+    const extraTools = hasFileBuilder() ? FILE_TOOLS : [];
+    const toolList = webTools.concat(extraTools, mcpList);
     let hasMcp = mcpList.length > 0;
     let useTools = toolList.length > 0 && !noTools[settings.model];
     if (!useTools && hasMcp) { noToolsNote(); hasMcp = false; }
@@ -2291,7 +2459,9 @@ async function generate(chat) {
     let sendEffort = !!settings.effort;
     let maxTok = Number(settings.maxTokens) || 0;
     let lastFinish = '';
-    for (let step = 0; step < 32; step++) {
+    let visionOk = true;
+    for (let step = 0; step < 36; step++) {
+      flushLiveComments();
       const body = { model: settings.model, messages: apiMsgs, stream: streamOk, temperature: +settings.temperature };
       if (sendEffort && settings.effort) body.reasoning_effort = settings.effort;
       if (maxTok > 0) body.max_tokens = maxTok;
@@ -2313,6 +2483,12 @@ async function generate(chat) {
       } catch (e) {
         if (!cur && (e.status === 400 || e.status === 422)) {
           const msg = String(e.message || '');
+          if (visionOk && /image|vision|multimodal|content.*array/i.test(msg)) {
+            visionOk = false;
+            apiMsgs = apiMsgs.map(m => Array.isArray(m.content) ? { role: m.role, content: m.content.filter(p => p.type === 'text').map(p => p.text).join('\n') || '[скриншот браузера]' } : m);
+            note('модель не поддерживает изображения — продолжаю текстом');
+            step--; continue;
+          }
           if (sendEffort && /reasoning|effort|unknown|unrecognized|unsupported/i.test(msg)) {
             sendEffort = false;
             note('модель не поддерживает effort — отправка без него');
@@ -2338,10 +2514,21 @@ async function generate(chat) {
       if (r.toolCalls.length && useTools) {
         const calls = r.toolCalls.map(tc => ({ id: tc.id || ('call_' + uid()), type: 'function', function: { name: tc.function.name, arguments: tc.function.arguments || '{}' } }));
         apiMsgs.push({ role: 'assistant', content: r.content || null, tool_calls: calls });
+        const pendingImages = [];
         for (const tc of calls) {
-          const out = await runTool(tc, ai, live, canOpen, el, signal, discoveredUrls);
+          const out = await runTool(tc, ai, live, canOpen, el, signal, discoveredUrls, pendingImages);
           apiMsgs.push({ role: 'tool', tool_call_id: tc.id, content: out });
         }
+        if (pendingImages.length && visionOk) {
+          apiMsgs.push({
+            role: 'user',
+            content: [
+              { type: 'text', text: '[Скриншот окна браузера — изучи изображение перед следующим шагом]' },
+              ...pendingImages.map(im => ({ type: 'image_url', image_url: { url: im.url } }))
+            ]
+          });
+        }
+        flushLiveComments();
         prefix = ai.content ? ai.content + '\n\n' : '';
         continue;
       }
@@ -2353,6 +2540,7 @@ async function generate(chat) {
     if (e.name === 'AbortError') { if (!ai.content) ai.content = '_Остановлено._'; }
     else ai.error = humanError(e);
   } finally {
+    window.__baseLiveComment = null;
     clearInterval(tick);
     cancelPendingUpdate();
     activeAiId = null;
@@ -2373,9 +2561,15 @@ function regenerate(id) {
   chat.messages = chat.messages.slice(0, idx);
   renderThread(); generate(chat);
 }
-function setBusy(b) { sendBtn.innerHTML = (b ? ic('stop') : ic('send')) + '<span class="slb">' + (b ? 'Стоп' : 'Отправить') + '</span>'; sendBtn.classList.toggle('stop', b); updateSend(); idleStatus(); }
+function setBusy(b) {
+  sendBtn.innerHTML = (b ? ic('stop') : ic('send')) + '<span class="slb">' + (b ? 'Стоп' : 'Отправить') + '</span>';
+  sendBtn.classList.toggle('stop', b);
+  const cb = $('#commentBtn'); if (cb) cb.hidden = !b;
+  updateSend(); idleStatus();
+}
 function updateSend() {
   sendBtn.disabled = !controller && !(input.value.trim() || pending.length);
+  const cb = $('#commentBtn'); if (cb) cb.disabled = !controller || !input.value.trim();
   const n = input.value.length;
   $('#charCount').textContent = n ? num(n) + ' симв.' : '';
   const row = $('#cRow'); if (row) row.classList.toggle('has-cc', n > 0);
@@ -2686,8 +2880,20 @@ document.addEventListener('mousedown', e => {
   if (!e.target.closest('#epop') && !e.target.closest('#effortBtn')) closeEpop();
 });
 
+function sendLiveComment() {
+  if (!controller) return;
+  const txt = input.value.trim();
+  if (!txt) return;
+  if (typeof window.__baseLiveComment === 'function') {
+    window.__baseLiveComment(txt);
+    input.value = '';
+    autosize();
+    renderSlash();
+  }
+}
+$('#commentBtn').onclick = sendLiveComment;
 sendBtn.onclick = () => controller ? controller.abort() : send();
-input.addEventListener('input', () => { slashSel = 0; autosize(); renderSlash(); });
+input.addEventListener('input', () => { slashSel = 0; autosize(); renderSlash(); updateSend(); });
 input.addEventListener('keydown', e => {
   const m = slashMatches();
   if (m.length && !$('#slash').hidden) {
@@ -2695,7 +2901,7 @@ input.addEventListener('keydown', e => {
     if (e.key === 'ArrowUp') { e.preventDefault(); slashSel = (slashSel - 1 + m.length) % m.length; renderSlash(); return; }
     if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.isComposing)) { e.preventDefault(); runCmd(m[slashSel], ''); return; }
   }
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !COARSE) { e.preventDefault(); if (!controller) send(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !COARSE) { e.preventDefault(); controller ? sendLiveComment() : send(); }
 });
 input.addEventListener('paste', e => {
   const files = [...((e.clipboardData && e.clipboardData.items) || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);

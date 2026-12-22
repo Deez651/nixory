@@ -76,13 +76,24 @@ object NativeFileHandler {
       when (ext) {
         "md" -> return "text/markdown"
         "csv" -> return "text/csv"
-        "json" -> return "application/json"
+        "tsv" -> return "text/tab-separated-values"
+        "json", "geojson" -> return "application/json"
         "svg" -> return "image/svg+xml"
         "html", "htm" -> return "text/html"
-        "js" -> return "text/javascript"
+        "js", "mjs" -> return "text/javascript"
+        "ts", "tsx", "jsx" -> return "text/plain"
         "css" -> return "text/css"
         "py" -> return "text/x-python"
+        "kt", "java", "c", "cpp", "h", "cs", "go", "rs", "php", "rb", "sql", "yaml", "yml", "toml", "ini", "conf", "cfg", "log", "sh", "bat", "ps1", "tex", "srt", "vtt" -> return "text/plain"
         "txt" -> return "text/plain"
+        "xml", "rss", "atom", "gpx", "kml" -> return "application/xml"
+        "rtf" -> return "application/rtf"
+        "ics" -> return "text/calendar"
+        "vcf" -> return "text/vcard"
+        "zip" -> return "application/zip"
+        "pdf" -> return "application/pdf"
+        "docx" -> return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xlsx" -> return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       }
       MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
     }
