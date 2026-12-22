@@ -14,6 +14,9 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object NativeFileHandler {
 
@@ -48,6 +51,21 @@ object NativeFileHandler {
       }
     }
     return cleaned
+  }
+
+  private fun makeUniqueFilename(filename: String, suffix: String? = null): String {
+    val tag = suffix ?: SimpleDateFormat("HHmmss_SSS", Locale.US).format(Date())
+    val dot = filename.lastIndexOf('.')
+    val raw = if (dot > 0 && filename.length - dot <= 12) {
+      val base = filename.substring(0, dot)
+      val ext = filename.substring(dot)
+      val trimmedBase = base.take((MAX_FILENAME_LENGTH - ext.length - tag.length - 1).coerceAtLeast(1))
+      "${trimmedBase}_${tag}${ext}"
+    } else {
+      val trimmedBase = filename.take((MAX_FILENAME_LENGTH - tag.length - 1).coerceAtLeast(1))
+      "${trimmedBase}_${tag}"
+    }
+    return sanitizeFilename(raw)
   }
 
   fun resolveMimeType(filename: String, requestedMime: String?): String {
@@ -109,22 +127,34 @@ object NativeFileHandler {
 
   fun trySaveToDownloads(context: Context, prepared: PreparedFile): FileActionResult {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      val savedName = saveToMediaStoreDownloads(context, prepared.filename, prepared.mimeType, prepared.bytes)
-        ?: if (prepared.mimeType != "application/octet-stream") {
-          saveToMediaStoreDownloads(context, prepared.filename, "application/octet-stream", prepared.bytes)
-        } else {
-          null
-        }
-      if (savedName != null) {
-        return FileActionResult(true, context.getString(R.string.download_saved, savedName))
+      val uniqueName = makeUniqueFilename(prepared.filename)
+      val names = listOf(prepared.filename, uniqueName)
+      val mimes = if (prepared.mimeType != "application/octet-stream") {
+        listOf(prepared.mimeType, "application/octet-stream")
+      } else {
+        listOf("application/octet-stream")
       }
+      var lastError: String? = null
+      for (name in names) {
+        for (mime in mimes) {
+          val (savedName, err) = saveToMediaStoreDownloads(context, name, mime, prepared.bytes)
+          if (savedName != null) {
+            return FileActionResult(true, context.getString(R.string.download_saved, savedName))
+          }
+          if (!err.isNullOrBlank()) lastError = err
+        }
+      }
+      return FileActionResult(false, lastError ?: "", needsPicker = true)
     }
     return FileActionResult(false, "", needsPicker = true)
   }
 
   fun writeBytesToUri(context: Context, uri: Uri, filename: String, bytes: ByteArray): FileActionResult {
     return try {
-      context.contentResolver.openOutputStream(uri)?.use { stream ->
+      context.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
+        stream.write(bytes)
+        stream.flush()
+      } ?: context.contentResolver.openOutputStream(uri)?.use { stream ->
         stream.write(bytes)
         stream.flush()
       } ?: throw IOException("Failed to open output stream")
@@ -138,13 +168,13 @@ object NativeFileHandler {
     }
   }
 
-  fun saveToMediaStoreDownloads(
+  private fun saveToMediaStoreDownloads(
     context: Context,
     filename: String,
     mimeType: String,
     bytes: ByteArray
-  ): String? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+  ): Pair<String?, String?> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null to null
     val resolver = context.contentResolver
     val values = ContentValues().apply {
       put(MediaStore.Downloads.DISPLAY_NAME, filename)
@@ -155,19 +185,26 @@ object NativeFileHandler {
 
     val uri = try {
       resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-    } catch (_: Exception) {
-      null
-    } ?: return null
+    } catch (e: Exception) {
+      return null to e.localizedMessage
+    } ?: return null to "MediaStore вернул null"
 
+    var wroteBytes = false
     return try {
       resolver.openOutputStream(uri)?.use { stream ->
         stream.write(bytes)
         stream.flush()
       } ?: throw IOException("Failed to open output stream")
+      wroteBytes = true
 
-      values.clear()
-      values.put(MediaStore.Downloads.IS_PENDING, 0)
-      resolver.update(uri, values, null, null)
+      try {
+        val clearPending = ContentValues().apply {
+          put(MediaStore.Downloads.IS_PENDING, 0)
+        }
+        resolver.update(uri, clearPending, null, null)
+      } catch (_: Exception) {
+        // File bytes are already written; keep record
+      }
 
       var actualName = filename
       try {
@@ -182,14 +219,16 @@ object NativeFileHandler {
       } catch (_: Exception) {
         // Keep requested filename
       }
-      actualName
-    } catch (_: Exception) {
-      try {
-        resolver.delete(uri, null, null)
-      } catch (_: Exception) {
-        // Ignore cleanup failure
+      actualName to null
+    } catch (e: Exception) {
+      if (!wroteBytes) {
+        try {
+          resolver.delete(uri, null, null)
+        } catch (_: Exception) {
+          // Ignore cleanup failure
+        }
       }
-      null
+      (if (wroteBytes) filename else null) to e.localizedMessage
     }
   }
 

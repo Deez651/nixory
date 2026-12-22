@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
     private const val APP_URL = "$APP_ORIGIN$APP_PATH"
     private const val BRIDGE_NAME = "BaseBridge"
     private const val DIRECT_FILES_NAME = "BaseNativeFiles"
+    private const val LOCAL_STORE_NAME = "BaseLocalStore"
+    private const val BACKUP_DIR_NAME = "base_backup"
     private const val MAX_DIRECT_TEXT_CHARS = 20_000_000
   }
 
@@ -148,6 +151,66 @@ class MainActivity : ComponentActivity() {
         put("pending", true)
         put("message", "сохранение: ${prepared.filename}")
       }.toString()
+    }
+  }
+
+  private fun backupFile(name: String): File {
+    val dir = File(filesDir, BACKUP_DIR_NAME)
+    if (!dir.exists()) dir.mkdirs()
+    return File(dir, name)
+  }
+
+  private fun writeBackupAtomic(name: String, content: String) {
+    try {
+      val target = backupFile(name)
+      val tmp = File(target.parentFile, "$name.tmp")
+      tmp.writeText(content, Charsets.UTF_8)
+      if (!tmp.renameTo(target)) {
+        target.writeText(content, Charsets.UTF_8)
+        tmp.delete()
+      }
+    } catch (_: Exception) {
+      // Ignore best-effort backup failure
+    }
+  }
+
+  private inner class LocalBackupStoreInterface {
+    @JavascriptInterface
+    fun saveChats(json: String?) {
+      val data = json ?: return
+      if (data.length > MAX_DIRECT_TEXT_CHARS) return
+      lifecycleScope.launch(Dispatchers.IO) {
+        writeBackupAtomic("chats.json", data)
+      }
+    }
+
+    @JavascriptInterface
+    fun loadChats(): String {
+      return try {
+        val f = backupFile("chats.json")
+        if (f.exists()) f.readText(Charsets.UTF_8) else ""
+      } catch (_: Exception) {
+        ""
+      }
+    }
+
+    @JavascriptInterface
+    fun saveSettings(json: String?) {
+      val data = json ?: return
+      if (data.length > 200_000) return
+      lifecycleScope.launch(Dispatchers.IO) {
+        writeBackupAtomic("settings.json", data)
+      }
+    }
+
+    @JavascriptInterface
+    fun loadSettings(): String {
+      return try {
+        val f = backupFile("settings.json")
+        if (f.exists()) f.readText(Charsets.UTF_8) else ""
+      } catch (_: Exception) {
+        ""
+      }
     }
   }
 
@@ -269,6 +332,7 @@ class MainActivity : ComponentActivity() {
     }
 
     view.addJavascriptInterface(NativeFilesInterface(), DIRECT_FILES_NAME)
+    view.addJavascriptInterface(LocalBackupStoreInterface(), LOCAL_STORE_NAME)
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
       WebViewCompat.addWebMessageListener(
@@ -417,7 +481,7 @@ class MainActivity : ComponentActivity() {
         postDownloadResult(result)
         return@launch
       }
-      if (result.needsPicker) {
+      if (result.needsPicker && pendingSaveFile == null) {
         pendingSaveFile = prepared
         val createIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
           addCategory(Intent.CATEGORY_OPENABLE)

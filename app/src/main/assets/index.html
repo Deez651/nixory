@@ -465,6 +465,11 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         </div>
       </div>
       <div class="hint2" id="acctStatus"></div>
+      <div class="acct-btns" style="margin-top:8px">
+        <button class="tbtn" id="backupExportBtn" type="button">копия чатов (.json)</button>
+        <button class="tbtn" id="backupImportBtn" type="button">восстановить из файла</button>
+        <input type="file" id="backupFileInput" accept=".json,application/json" hidden>
+      </div>
     </section>
     <p class="hint2">API ключи хранятся только на этом устройстве и не отправляются в облако.</p>
   </div>
@@ -538,9 +543,50 @@ const IC = {
 const ic = n => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter">' + (IC[n] || '') + '</svg>';
 const SPIN = ['\u280B', '\u2819', '\u2839', '\u2838', '\u283C', '\u2834', '\u2826', '\u2827', '\u2807', '\u280F'];
 
-const settings = Object.assign({ baseUrl: DEFAULT_BASE, apiKey: '', model: '', system: '', temperature: 0.7, search: false, jina: '', proxy: '', publicProxy: false }, LS.get('base.settings', {}));
+function mergeChatLists(baseList, extraList) {
+  const byId = new Map();
+  let changed = false;
+  for (const c of (Array.isArray(baseList) ? baseList : [])) {
+    if (c && c.id) byId.set(c.id, c);
+  }
+  for (const c of (Array.isArray(extraList) ? extraList : [])) {
+    if (!c || !c.id) continue;
+    const prev = byId.get(c.id);
+    if (!prev || (c.updated || c.created || 0) > (prev.updated || prev.created || 0)) {
+      byId.set(c.id, c);
+      changed = true;
+    }
+  }
+  const merged = [...byId.values()].sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
+  return { merged, changed };
+}
+let _nativeSettings = null;
+if (window.BaseLocalStore && typeof window.BaseLocalStore.loadSettings === 'function') {
+  try {
+    const rawS = window.BaseLocalStore.loadSettings();
+    if (rawS) _nativeSettings = JSON.parse(rawS);
+  } catch (_) {}
+}
+const _lsSettings = LS.get('base.settings', {});
+const settings = Object.assign({ baseUrl: DEFAULT_BASE, apiKey: '', model: '', system: '', temperature: 0.7, search: false, jina: '', proxy: '', publicProxy: false }, _nativeSettings || {}, _lsSettings || {});
+if (_nativeSettings && (!_lsSettings || !_lsSettings.apiKey) && _nativeSettings.apiKey) {
+  LS.set('base.settings', settings);
+}
 delete settings.theme;
 let chats = LS.get('base.chats', []);
+if (window.BaseLocalStore && typeof window.BaseLocalStore.loadChats === 'function') {
+  try {
+    const rawC = window.BaseLocalStore.loadChats();
+    if (rawC) {
+      const nativeChats = JSON.parse(rawC);
+      const { merged, changed } = mergeChatLists(chats, nativeChats);
+      if (changed) {
+        chats = merged;
+        LS.set('base.chats', chats);
+      }
+    }
+  } catch (_) {}
+}
 let currentId = null;
 let pending = [];
 let controller = null;
@@ -572,14 +618,34 @@ function loadScript(src) {
   return scriptCache[src];
 }
 
-function saveSettings() { LS.set('base.settings', settings); }
+let _backupTimer = null;
+function flushNativeBackup() {
+  if (_backupTimer) { clearTimeout(_backupTimer); _backupTimer = null; }
+  if (window.BaseLocalStore && typeof window.BaseLocalStore.saveChats === 'function') {
+    try { window.BaseLocalStore.saveChats(JSON.stringify(chats)); } catch (_) {}
+  }
+}
+function scheduleNativeBackup() {
+  if (!window.BaseLocalStore || typeof window.BaseLocalStore.saveChats !== 'function') return;
+  if (_backupTimer) clearTimeout(_backupTimer);
+  _backupTimer = setTimeout(flushNativeBackup, 350);
+}
+window.addEventListener('pagehide', flushNativeBackup);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushNativeBackup(); });
+function saveSettings() {
+  LS.set('base.settings', settings);
+  if (window.BaseLocalStore && typeof window.BaseLocalStore.saveSettings === 'function') {
+    try { window.BaseLocalStore.saveSettings(JSON.stringify(settings)); } catch (_) {}
+  }
+}
 function saveMcp() { LS.set('base.mcp', mcpServers); }
 function saveChats() {
-  if (LS.set('base.chats', chats)) return;
+  if (LS.set('base.chats', chats)) { scheduleNativeBackup(); return; }
   for (const c of chats.slice().reverse()) {
     for (const m of c.messages) for (const a of (m.attachments || [])) if (a.data && a.data.length > 2000) { a.data = null; a.stripped = true; }
-    if (LS.set('base.chats', chats)) return;
+    if (LS.set('base.chats', chats)) { scheduleNativeBackup(); return; }
   }
+  scheduleNativeBackup();
   note('память заполнена, удалите старые чаты');
 }
 const currentChat = () => chats.find(c => c.id === currentId);
@@ -2186,6 +2252,36 @@ $('#acctSignOutBtn').onclick = () => {
   if (!window.BaseCloud || !authState.signedIn) return;
   if (confirm('Выйти из Google аккаунта? Локальные чаты останутся на устройстве.')) {
     window.BaseCloud.signOut();
+  }
+};
+$('#backupExportBtn').onclick = () => {
+  const payload = JSON.stringify({ app: 'nixory', version: 1, exportedAt: Date.now(), chats }, null, 2);
+  setAcctStatus('сохранение копии чатов (' + chats.length + ')...', false);
+  downloadText('nixory-chats-backup.json', payload);
+};
+$('#backupImportBtn').onclick = () => { $('#backupFileInput').click(); };
+$('#backupFileInput').onchange = async e => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.chats) ? parsed.chats : null);
+    if (!incoming) throw new Error('неверный формат файла');
+    const { merged } = mergeChatLists(chats, incoming);
+    chats = merged;
+    saveChats();
+    flushNativeBackup();
+    renderList();
+    renderThread();
+    if (authState.signedIn) pushLocalChatsToCloud();
+    const msg = 'восстановлено чатов: ' + incoming.length;
+    setAcctStatus(msg, false);
+    note(msg);
+  } catch (err) {
+    const msg = 'не удалось прочитать копию';
+    setAcctStatus(msg, true);
+    note(msg);
   }
 };
 
