@@ -424,6 +424,7 @@ input[type=range]{width:100%;accent-color:var(--acc);margin-top:4px}
         </div>
       </div>
       <div class="bar-right">
+        <button class="agents-pill" id="agentsBtn" type="button" data-i="users" title="Комната агентов"><span class="alb">Агенты</span></button>
         <button class="ibtn ico-only" id="newChat2" type="button" data-i="plus" title="Новый чат"></button>
         <button class="ibtn ico-only" id="settingsBtn" type="button" data-i="sliders" title="Настройки"></button>
       </div>
@@ -563,7 +564,7 @@ input[type=range]{width:100%;accent-color:var(--acc);margin-top:4px}
       <div class="f">
         <div class="l"><label for="sProxy">Свой прокси</label><span id="routeNow"></span></div>
         <input class="in" id="sProxy" placeholder="https://base.имя.workers.dev" autocomplete="off" spellcheck="false">
-        <label class="chk"><input type="checkbox" id="sPublic"><span>Публичный прокси (запасной)<em>Ключ проходит через сторонний сервис corsproxy.io.</em></span></label>
+        <label class="chk"><input type="checkbox" id="sPublic"><span>Публичный прокси (запасной)<em>В APK запросы идут напрямую без CORS — прокси не нужен (corsproxy.io может резать ключ и давать 401).</em></span></label>
         <div style="margin-top:10px"><button class="btn-ghost" id="diagBtn" type="button" data-i="plug">Проверить соединение</button></div>
         <div class="diag" id="diagOut"></div>
       </div>
@@ -629,7 +630,8 @@ const IC = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.8 3.1-6 7-6s7 2.2 7 6"/>'
+  user: '<circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.8 3.1-6 7-6s7 2.2 7 6"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17.5" cy="9.5" r="2.5"/><path d="M16.5 14.7c2.6.2 4.5 2 4.5 4.8"/>'
 };
 const ic = n => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter">' + (IC[n] || '') + '</svg>';
 const SPIN = ['\u280B', '\u2819', '\u2839', '\u2838', '\u283C', '\u2834', '\u2826', '\u2827', '\u2807', '\u280F'];
@@ -751,14 +753,17 @@ const apiBase = o => normBase((o || settings).baseUrl) || DEFAULT_BASE;
 function routes(o) {
   o = o || settings;
   const base = apiBase(o);
+  const isNative = !!window.BaseBridge || location.hostname === 'appassets.androidplatform.net';
   const list = [{ id: 'direct', name: 'напрямую', url: p => base + p }];
   const local = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(location.hostname);
-  if (/^https?:$/.test(location.protocol) && !local && base === DEFAULT_BASE) list.push({ id: 'site', name: 'через сайт', soft: true, url: p => location.origin + '/api/v1' + p });
+  if (!isNative && /^https?:$/.test(location.protocol) && !local && base === DEFAULT_BASE) list.push({ id: 'site', name: 'через сайт', soft: true, url: p => location.origin + '/api/v1' + p });
   const px = String(o.proxy || '').trim().replace(/\/+$/, '');
   if (/^https?:\/\//i.test(px)) list.push({ id: 'proxy', name: 'свой прокси', url: p => px + p });
-  if (o.publicProxy) list.push({ id: 'public', name: 'публичный прокси', url: p => PUBLIC_PROXY + encodeURIComponent(base + p) });
+  if (o.publicProxy) list.push({ id: 'public', name: 'публичный прокси', proxyAuthUnsafe: true, url: p => PUBLIC_PROXY + encodeURIComponent(base + p) });
   const pref = LS.get('base.route', '');
-  return list.sort((a, b) => (b.id === pref ? 1 : 0) - (a.id === pref ? 1 : 0));
+  const safePref = (isNative && pref === 'site') || pref === 'public' ? '' : pref;
+  if (safePref !== pref) LS.set('base.route', safePref);
+  return list.sort((a, b) => (b.id === safePref ? 1 : 0) - (a.id === safePref ? 1 : 0));
 }
 const isNet = e => !!e && (e.network === true || e.name === 'TypeError');
 async function apiFetch(path, init, o) {
@@ -768,7 +773,8 @@ async function apiFetch(path, init, o) {
       const res = await fetch(r.url(path), init);
       const ct = res.headers.get('content-type') || '';
       if (/text\/html/i.test(ct) || (r.soft && (res.status === 404 || res.status === 405))) { if (!res.ok && !held) held = res; tried.push(r.name + ': не API'); continue; }
-      LS.set('base.route', r.id); routeName = r.name; updateSline();
+      if (r.proxyAuthUnsafe && (res.status === 401 || res.status === 403)) { if (!held) held = res; tried.push(r.name + ': ' + res.status); continue; }
+      if (!r.proxyAuthUnsafe) { LS.set('base.route', r.id); routeName = r.name; updateSline(); }
       return res;
     } catch (e) {
       if (e.name === 'AbortError') throw e;
@@ -1176,7 +1182,11 @@ function updateAi(el, m, live) {
   let logHtml = actsArr.map(a => {
     const cls = a.type === 'comment' ? 'comment' : !a.done ? 'run' : a.failed ? 'fail' : 'ok';
     const res = a.type === 'comment' ? (a.info || '') : !a.done ? (a.info || 'выполняется') : (a.info || (a.failed ? 'ошибка' : 'готово'));
-    return '<div class="ti ' + cls + '"><span class="b">●</span><span class="tn">' + esc(actLabel(a)) + '</span><span class="ta">' + esc(a.q || '') + '</span></div><div class="tr">⎿  ' + esc(res) + '</div>';
+    let row = '<div class="ti ' + cls + '"><span class="b">●</span><span class="tn">' + esc(actLabel(a)) + '</span><span class="ta">' + esc(a.q || '') + '</span></div><div class="tr">⎿  ' + esc(res) + '</div>';
+    if (a.type === 'subagent' && a.preview) {
+      row += '<details class="sa-prev"><summary>Результат суб-агента (' + num(a.preview.length) + ' симв.)</summary><div>' + esc(a.preview) + '</div></details>';
+    }
+    return row;
   }).join('');
   if (actsArr.some(a => a.type === 'browser') && hasBrowser()) {
     logHtml += '<div class="log-bar"><span>Среда браузера ИИ</span><button class="watch-btn" type="button" data-watch="1">' + ic('globe') + 'Смотреть браузер</button></div>';
@@ -2138,6 +2148,10 @@ function askApproval(el, aiId, srv, tool, args, signal) {
 async function runTool(tc, ai, live, canOpen, el, signal, discoveredUrls, pendingImages) {
   let args = {}; try { args = JSON.parse(tc.function.arguments || '{}') || {}; } catch (e) {}
   const name = tc.function.name;
+  if ((name === 'run_sub_agent' || name === 'run_sub_agents_parallel') && typeof window.handleSubAgentTool === 'function') {
+    const r = await window.handleSubAgentTool(name, args, { ai, live, canOpen, el, signal, discoveredUrls, pendingImages });
+    return r ? r.text : 'Ошибка запуска суб-агента.';
+  }
   const m = mcpMap[name];
   const isBrowser = name.startsWith('browser_') && hasBrowser();
   const isFileBuild = name === 'create_file' && hasFileBuilder();
@@ -2291,6 +2305,9 @@ function systemPrompt(toolsMode, hasMcp) {
       ? 'Инструменты: web_search({query, max_results, site}), open_url({url, offset, limit}) для постраничного чтения (next_offset/has_more), а также ПК-среда браузера с видимым курсором: browser_open, browser_scroll, browser_read(mode="text"|"interactive"), browser_click, browser_move, browser_click_xy, browser_type, browser_back, browser_screenshot (визуальный снимок экрана), browser_toggle_desktop, browser_download (до 40 МБ). При капче или входе вызывай browser_request_human({reason}), чтобы пользователь прошёл проверку вручную. Пользователь может присылать живые комментарии во время работы — учитывай их сразу.'
       : 'Инструменты: web_search({query, max_results, site}) и open_url({url, offset, limit}). Для длинных страниц вызывай open_url повторно с offset = next_offset, пока has_more === true.')
     : 'К сообщению приложены результаты web_search.');
+  if (typeof window.getSubAgentTools === 'function') {
+    parts.push('Суб-агенты: run_sub_agent({role, task, model, use_tools, effort, max_steps}) и run_sub_agents_parallel({agents:[...]}) для делегирования и параллельной работы.');
+  }
   if (hasMcp) parts.push('Внешние инструменты начинаются с mcp_.');
   if (settings.system.trim()) parts.push(settings.system.trim());
   return parts.join('\n\n');
@@ -2448,7 +2465,8 @@ async function generate(chat) {
     const mcpList = mcpTools();
     const webTools = settings.search ? TOOLS.concat(hasBrowser() ? BROWSER_TOOLS : []) : [];
     const extraTools = hasFileBuilder() ? FILE_TOOLS : [];
-    const toolList = webTools.concat(extraTools, mcpList);
+    const subTools = typeof window.getSubAgentTools === 'function' ? window.getSubAgentTools() : [];
+    const toolList = webTools.concat(extraTools, subTools, mcpList);
     let hasMcp = mcpList.length > 0;
     let useTools = toolList.length > 0 && !noTools[settings.model];
     if (!useTools && hasMcp) { noToolsNote(); hasMcp = false; }
@@ -2741,7 +2759,6 @@ async function diagnose() {
   const lines = [];
   const show = () => { out.textContent = lines.join('\n'); };
   if (location.protocol === 'file:') lines.push('! страница открыта как файл с компьютера. Часть серверов такие запросы не пускает, надёжнее выложить сайт на хостинг.');
-  if (!navigator.onLine) lines.push('! устройство сообщает, что интернета нет');
   let okAny = false;
   for (const r of routes(formOpts())) {
     const label = '⎿ ' + r.name.padEnd(17, '.') + ' ';
@@ -2753,15 +2770,17 @@ async function diagnose() {
       const ms = Math.round(performance.now() - t0);
       if (/text\/html/i.test(ct)) res = 'не API, ответ ' + x.status;
       else if (x.ok) { res = 'ok ' + x.status + ', ' + ms + ' мс'; okAny = true; }
+      else if (r.proxyAuthUnsafe && (x.status === 401 || x.status === 403)) { res = 'прокси режет ключ (' + x.status + ') — выключите его'; }
       else if (x.status === 401 || x.status === 403) { res = 'связь есть, но ключ не подошёл (' + x.status + ')'; okAny = true; }
       else { res = 'ответ ' + x.status + ', ' + ms + ' мс'; okAny = true; }
     } catch (e) { res = 'нет ответа (CORS или сеть)'; }
     lines[lines.length - 1] = label + res; show();
   }
+  if (!okAny && !navigator.onLine) lines.unshift('! устройство сообщает, что интернета нет');
   lines.push('');
   lines.push(okAny
     ? 'Рабочий путь есть, приложение будет использовать его само.'
-    : 'Ни один путь не сработал. Сервер не пускает запросы из браузера (CORS). Ключ тут ни при чём: OpenCode и похожие программы работают не в браузере. Решение: свой прокси (worker.js), сайт на Vercel или Netlify с файлами из base-deploy, либо APK с нативными запросами.');
+    : 'Ни один путь не сработал. Проверьте интернет/VPN и Base URL.');
   show();
 }
 
@@ -2769,6 +2788,7 @@ const CMDS = [
   { c: '/new', d: 'новый чат', run: () => newChat() },
   { c: '/model', d: 'выбрать модель, можно сразу: /model id', run: a => a ? pickModel(a) : openMpop() },
   { c: '/search', d: 'включить или выключить поиск', run: () => toggleSearch() },
+  { c: '/agents', d: 'комната моделей (мульти-агент)', run: () => { if (typeof window.openAgentsRoom === 'function') window.openAgentsRoom(); } },
   { c: '/mcp', d: 'серверы MCP', run: () => openSettings('mcp') },
   { c: '/settings', d: 'настройки', run: () => openSettings() },
   { c: '/export', d: 'скачать чат в markdown', run: () => exportChat() },
@@ -2825,6 +2845,7 @@ function closeTop() {
   if ($('#epop').classList.contains('open')) { closeEpop(); return true; }
   if ($('#mpop').classList.contains('open')) { closeMpop(); return true; }
   if (!$('#slash').hidden) { $('#slash').hidden = true; return true; }
+  if (typeof window.isAgentsRoomOpen === 'function' && window.isAgentsRoomOpen()) { window.closeAgentsRoom(); return true; }
   if ($('#settings').classList.contains('open')) { closeSettings(); return true; }
   if ($('#side').classList.contains('open')) { closeSide(); return true; }
   if (controller) { controller.abort(); return true; }
@@ -2846,7 +2867,12 @@ $('#saveSettings').onclick = () => {
   settings.system = $('#sSystem').value; settings.temperature = +$('#sTemp').value;
   settings.effort = draftEffort; settings.maxTokens = draftMaxTok;
   settings.jina = $('#sJina').value.trim();
-  settings.proxy = $('#sProxy').value.trim(); settings.publicProxy = $('#sPublic').checked;
+  const newProxy = $('#sProxy').value.trim();
+  const newPublic = $('#sPublic').checked;
+  if (newProxy !== (settings.proxy || '') || newPublic !== !!settings.publicProxy) {
+    LS.set('base.route', ''); routeName = '';
+  }
+  settings.proxy = newProxy; settings.publicProxy = newPublic;
   saveSettings(); updateModelBtn(); updateEffortUi(); closeSettings();
   if (!currentChat() || !currentChat().messages.length) renderThread();
   note(settings.apiKey && settings.model ? 'подключено: ' + settings.model : 'сохранено');
@@ -3381,5 +3407,6 @@ function closeIntro() {
   };
 })();
 </script>
+<script src="agents.js"></script>
 </body>
 </html>
