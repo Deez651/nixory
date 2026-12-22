@@ -8,6 +8,11 @@
   const MIN_AGENTS = 2;
 
   const PRESETS = {
+    none: [
+      { role: '', effort: '' },
+      { role: '', effort: '' },
+      { role: '', effort: '' }
+    ],
     code: [
       { role: 'Архитектор', effort: 'high' },
       { role: 'Разработчик', effort: 'medium' },
@@ -25,6 +30,20 @@
     ]
   };
 
+  function shortModel(m) {
+    const s = String(m || '').trim();
+    if (!s) return 'модель';
+    const tail = s.split('/').pop() || s;
+    return tail.length > 26 ? tail.slice(0, 24) + '…' : tail;
+  }
+
+  function agentDisplayName(ag, idx) {
+    const r = String((ag && ag.role) || '').trim();
+    if (r) return r;
+    const sm = shortModel(ag && ag.model);
+    return sm !== 'модель' ? sm : ('Модель ' + ((idx || 0) + 1));
+  }
+
   function safeModelList() {
     try {
       const list = Array.isArray(models) ? models.filter(Boolean) : [];
@@ -39,9 +58,9 @@
     const avail = safeModelList();
     const pick = i => avail[i] || avail[0] || '';
     return [
-      { id: uid(), role: 'Архитектор', model: pick(0), effort: '', color: AGENT_COLORS[0] },
-      { id: uid(), role: 'Разработчик', model: pick(1), effort: '', color: AGENT_COLORS[1] },
-      { id: uid(), role: 'Критик', model: pick(2), effort: '', color: AGENT_COLORS[2] }
+      { id: uid(), role: '', model: pick(0), effort: '', color: AGENT_COLORS[0] },
+      { id: uid(), role: '', model: pick(1), effort: '', color: AGENT_COLORS[1] },
+      { id: uid(), role: '', model: pick(2), effort: '', color: AGENT_COLORS[2] }
     ];
   }
 
@@ -51,22 +70,20 @@
       return {
         agents: saved.agents.slice(0, MAX_AGENTS).map((a, i) => ({
           id: a.id || uid(),
-          role: String(a.role || ('Агент ' + (i + 1))).slice(0, 40),
+          role: String(a.role || '').slice(0, 40),
           model: String(a.model || ''),
           effort: ['low', 'medium', 'high'].includes(a.effort) ? a.effort : '',
           color: a.color || AGENT_COLORS[i % AGENT_COLORS.length]
         })),
-        rounds: Math.max(1, Math.min(8, Number(saved.rounds) || 3)),
+        maxMsgs: [0, 6, 12, 24, 40].includes(Number(saved.maxMsgs)) ? Number(saved.maxMsgs) : 12,
         useTools: saved.useTools !== false,
-        synthesize: saved.synthesize !== false,
         task: String(saved.task || '')
       };
     }
     return {
       agents: defaultAgents(),
-      rounds: 3,
+      maxMsgs: 12,
       useTools: true,
-      synthesize: true,
       task: ''
     };
   }
@@ -78,7 +95,7 @@
   function loadLog() {
     const saved = LS.get(AGENTS_LOG_KEY, null);
     if (!saved || !Array.isArray(saved.messages)) return [];
-    return saved.messages.slice(-80);
+    return saved.messages.slice(-80).map((m, i) => ({ ...m, seq: m.seq || (i + 1) }));
   }
 
   function saveLog() {
@@ -86,11 +103,13 @@
       updated: Date.now(),
       messages: roomLog.slice(-80).map(m => ({
         id: m.id,
+        seq: m.seq || 0,
+        agentId: m.agentId || '',
         kind: m.kind,
         role: m.role,
         model: m.model,
         color: m.color,
-        roundLabel: m.roundLabel,
+        tag: m.tag || '',
         content: m.content,
         activity: (m.activity || []).slice(-16).map(a => ({
           type: a.type, label: a.label, q: a.q, info: a.info, done: true, failed: !!a.failed
@@ -101,7 +120,6 @@
     });
   }
 
-  // Helper: collect base tools (NO nested sub-agents to prevent recursion)
   function collectWorkerTools(allowTools) {
     if (!allowTools) return [];
     const list = [];
@@ -115,7 +133,6 @@
     return list;
   }
 
-  // Shared autonomous worker runner used by both Sub-Agents and Multi-Agent Room
   async function runModelLoop(opts) {
     const {
       model,
@@ -142,8 +159,8 @@
     const toolList = collectWorkerTools(useTools);
     let toolsActive = toolList.length > 0 && !(typeof noTools === 'object' && noTools && noTools[targetModel]);
     let streamOk = true;
-    let sendEffort = !!(effort || settings.effort);
     const chosenEffort = effort || settings.effort || '';
+    let sendEffort = !!chosenEffort;
     let maxTok = Number(settings.maxTokens) || 0;
     let visionOk = true;
     let apiMsgs = [{ role: 'system', content: systemPromptText }, ...messages.map(m => ({ ...m }))];
@@ -289,18 +306,18 @@
       type: 'function',
       function: {
         name: 'run_sub_agent',
-        description: 'Запустить автономного суб-агента с отдельной ролью и задачей. Подходит для глубокого исследования, написания/проверки кода, альтернативного мнения или распараллеливания работы.',
+        description: 'Запустить автономного суб-агента с отдельной задачей (роль необязательна).',
         parameters: {
           type: 'object',
           properties: {
-            role: { type: 'string', description: 'Короткая роль или имя суб-агента (например: Исследователь, Кодер, Критик)' },
+            role: { type: 'string', description: 'Необязательная роль или имя суб-агента' },
             task: { type: 'string', description: 'Чёткая задача для суб-агента со всем нужным контекстом' },
-            model: { type: 'string', description: 'Необязательный Model ID (по умолчанию используется текущая модель)' },
-            use_tools: { type: 'boolean', description: 'Дать ли суб-агенту веб-поиск, браузер и create_file (по умолчанию true)' },
+            model: { type: 'string', description: 'Необязательный Model ID (по умолчанию текущая модель)' },
+            use_tools: { type: 'boolean', description: 'Дать ли веб-поиск, браузер и create_file (по умолчанию true)' },
             effort: { type: 'string', enum: ['', 'low', 'medium', 'high'], description: 'Необязательная глубина размышлений' },
             max_steps: { type: 'integer', description: 'Максимум шагов с инструментами (1–10, по умолчанию 6)' }
           },
-          required: ['role', 'task']
+          required: ['task']
         }
       }
     },
@@ -308,7 +325,7 @@
       type: 'function',
       function: {
         name: 'run_sub_agents_parallel',
-        description: 'Запустить несколько суб-агентов параллельно (до 5 одновременно) и получить все результаты сразу.',
+        description: 'Запустить до 5 суб-агентов параллельно и получить все результаты сразу.',
         parameters: {
           type: 'object',
           properties: {
@@ -324,7 +341,7 @@
                   use_tools: { type: 'boolean' },
                   effort: { type: 'string', enum: ['', 'low', 'medium', 'high'] }
                 },
-                required: ['role', 'task']
+                required: ['task']
               }
             }
           },
@@ -335,16 +352,17 @@
   ];
 
   async function executeSingleSubAgent(spec, ctx) {
-    const role = String((spec && spec.role) || 'Суб-агент').trim().slice(0, 48);
+    const role = String((spec && spec.role) || '').trim().slice(0, 48);
     const task = String((spec && spec.task) || '').trim();
     const model = String((spec && spec.model) || (settings && settings.model) || '').trim();
+    const labelName = role || shortModel(model);
     const useTools = spec && spec.use_tools !== undefined ? !!spec.use_tools : true;
     const effort = spec && ['low', 'medium', 'high'].includes(spec.effort) ? spec.effort : '';
     const maxSteps = Math.max(1, Math.min(10, Number(spec && spec.max_steps) || 6));
 
     const act = {
       type: 'subagent',
-      label: 'Суб-агент · ' + role,
+      label: 'Суб-агент · ' + labelName,
       q: model,
       info: 'запуск…',
       preview: '',
@@ -356,12 +374,12 @@
 
     if (!task) {
       act.done = true; act.failed = true; act.info = 'пустая задача'; ctx.live();
-      return { role, model, ok: false, error: 'Не передан текст задачи.' };
+      return { role: labelName, model, ok: false, error: 'Не передан текст задачи.' };
     }
 
     const sys = [
-      'Ты суб-агент с ролью: ' + role + '.',
-      'Выполни задачу точно и верни структурированный результат для главного агента. Без лишней воды.',
+      role ? ('Твоя роль: ' + role + '.') : 'Выполни задачу точно, следуя инструкциям пользователя.',
+      'Верни структурированный результат для главного агента. Без воды.',
       useTools ? 'Доступны web_search, open_url, create_file и браузер (если активны).' : 'Работай без внешних инструментов.'
     ].join('\n');
 
@@ -402,7 +420,7 @@
       act.info = 'готово · ' + num(res.content.length) + ' симв.';
       ctx.live();
       return {
-        role,
+        role: labelName,
         model: res.model,
         ok: true,
         result: res.content,
@@ -417,7 +435,7 @@
       act.info = e.message || 'ошибка';
       if (latestText) act.preview = latestText.slice(0, 4000);
       ctx.live();
-      return { role, model, ok: false, error: e.message || 'ошибка выполнения суб-агента' };
+      return { role: labelName, model, ok: false, error: e.message || 'ошибка выполнения суб-агента' };
     }
   }
 
@@ -449,25 +467,54 @@
   };
 
   // =========================================================================
-  // 2. MULTI-AGENT ROOM OVERLAY UI
+  // 2. PARALLEL LIVE MULTI-AGENT ROOM (NO ROUNDS, OPTIONAL ROLES)
   // =========================================================================
   let roomCfg = loadCfg();
   let roomLog = loadLog();
+  let roomSeq = roomLog.reduce((mx, m) => Math.max(mx, m.seq || 0), 0);
   let roomController = null;
-  let roomLiveComments = [];
   let roomCfgOpen = roomLog.length === 0;
   let roomEl = null;
+  let roomNotifyWaiters = [];
+
+  function nextSeq() {
+    roomSeq += 1;
+    return roomSeq;
+  }
+
+  function notifyRoomChange() {
+    const list = roomNotifyWaiters;
+    roomNotifyWaiters = [];
+    list.forEach(fn => { try { fn(); } catch (e) {} });
+  }
+
+  function waitForRoomChange(ms, signal) {
+    return new Promise(resolve => {
+      if (signal && signal.aborted) { resolve(); return; }
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        if (signal) signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      const t = setTimeout(finish, ms);
+      roomNotifyWaiters.push(finish);
+      if (signal) signal.addEventListener('abort', finish, { once: true });
+    });
+  }
 
   function injectStyles() {
     if (document.getElementById('agentsRoomStyle')) return;
     const style = document.createElement('style');
     style.id = 'agentsRoomStyle';
     style.textContent = `
-      .agents-pill{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);color:var(--fg);font-size:12.5px;white-space:nowrap}
-      .agents-pill .ico{color:var(--acc);width:15px;height:15px}
+      .agents-pill{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);color:var(--fg);font-size:12.5px;white-space:nowrap;flex-shrink:0}
+      .agents-pill .ico{color:var(--acc);width:15px;height:15px;flex-shrink:0}
       .agents-pill:hover,.agents-pill:active{border-color:var(--acc);background:var(--bg3)}
       .agents-pill.live{border-color:var(--acc);background:var(--acc-soft);color:var(--acc)}
-      @media(max-width:520px){.agents-pill .alb{display:none}.agents-pill{width:40px;padding:0;justify-content:center}}
+      @media(max-width:640px){.agents-pill .alb{display:none}.agents-pill{width:40px;padding:0;justify-content:center}}
 
       details.sa-prev{margin:4px 0 8px 16px;font-size:12px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
       details.sa-prev summary{cursor:pointer;padding:8px 12px;color:var(--dim);list-style:none;display:flex;align-items:center;gap:6px;min-height:36px}
@@ -478,16 +525,16 @@
 
       .ar-overlay{position:fixed;inset:0;z-index:45;background:var(--bg);display:none;flex-direction:column;height:100dvh}
       .ar-overlay.open{display:flex;animation:fadeUp .16s ease}
-      .ar-head{height:60px;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line);background:rgba(11,11,10,.96)}
-      .ar-title{font-weight:600;font-size:14.5px;display:flex;align-items:center;gap:7px;white-space:nowrap}
-      .ar-status{font-size:11.5px;color:var(--mute);padding:4px 10px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:44vw}
-      .ar-status.run{color:var(--acc);border-color:rgba(255,107,53,.45);background:var(--acc-soft)}
-      .ar-hright{margin-left:auto;display:flex;align-items:center;gap:6px}
+      .ar-head{height:60px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);background:rgba(11,11,10,.96)}
+      .ar-title{font-weight:600;font-size:14.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0}
+      .ar-status{font-size:11.5px;color:var(--mute);padding:4px 10px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+      .ar-status.run{color:var(--acc);border-color:var(--acc-b);background:var(--acc-soft)}
+      .ar-hright{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0}
 
       .ar-cfg{flex-shrink:0;background:var(--bg2);border-bottom:1px solid var(--line);padding:12px 14px;max-height:46dvh;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
       .ar-cfg[hidden]{display:none!important}
       .ar-roster{display:flex;flex-direction:column;gap:8px}
-      .ar-row{display:grid;grid-template-columns:12px minmax(100px,.9fr) minmax(130px,1.5fr) 76px 36px;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-md);padding:8px 10px}
+      .ar-row{display:grid;grid-template-columns:12px minmax(110px,1fr) minmax(130px,1.5fr) 76px 36px;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-md);padding:8px 10px}
       @media(max-width:640px){
         .ar-row{grid-template-columns:10px 1fr 36px;gap:6px}
         .ar-row .ar-model{grid-column:2/4}
@@ -510,18 +557,25 @@
       .ar-pbtn{padding:5px 10px;min-height:32px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);font-size:11.5px;color:var(--dim)}
       .ar-pbtn:hover{border-color:var(--acc);color:var(--acc)}
 
+      .ar-live-strip{display:flex;flex-wrap:wrap;gap:6px;padding:6px 14px;border-bottom:1px solid var(--line);background:var(--bg2);flex-shrink:0}
+      .ar-live-strip[hidden]{display:none!important}
+      .ar-chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;padding:3px 9px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);color:var(--dim)}
+      .ar-chip.busy{color:var(--fg);border-color:var(--acc-b)}
+      .ar-chip.done{opacity:.65}
+
       .ar-feed{flex:1;overflow-y:auto;padding:16px 14px 20px;display:flex;flex-direction:column;gap:12px}
       .ar-feed-inner{width:100%;max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-      .ar-empty{margin:32px auto;max-width:480px;text-align:center;padding:24px 20px;border:1px dashed var(--line2);border-radius:var(--r-lg);background:var(--bg2);color:var(--dim);font-size:13px;line-height:1.65}
+      .ar-empty{margin:28px auto;max-width:480px;text-align:center;padding:24px 20px;border:1px dashed var(--line2);border-radius:var(--r-lg);background:var(--bg2);color:var(--dim);font-size:13px;line-height:1.65}
       .ar-empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:8px}
 
       .ar-msg{background:var(--bg2);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:var(--r-md);padding:12px 14px;display:flex;flex-direction:column;gap:8px;animation:fadeUp .16s ease}
       .ar-msg.user{background:var(--bg3);border-left-color:var(--fg)}
-      .ar-msg.comment{background:var(--acc-soft);border-color:rgba(255,107,53,.35);border-left-color:var(--acc)}
+      .ar-msg.comment{background:var(--acc-soft);border-color:var(--acc-b);border-left-color:var(--acc)}
       .ar-mhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
       .ar-mrole{font-weight:600;color:var(--fg)}
       .ar-mmod{color:var(--mute);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
       .ar-mtag{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:var(--r-pill);background:var(--bg);border:1px solid var(--line);color:var(--dim)}
+      .ar-mtag.live{color:var(--acc);border-color:var(--acc-b);background:var(--acc-soft)}
       .ar-mlog{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--dim);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 10px}
       .ar-mlog:empty{display:none}
       .ar-macts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -548,7 +602,7 @@
     wrap.className = 'ar-overlay';
     wrap.innerHTML = `
       <header class="ar-head">
-        <span class="ar-title"><span class="acc">✻</span> Комната агентов</span>
+        <span class="ar-title"><span class="acc">✻</span> Агенты</span>
         <span class="ar-status" id="arStatus">Готово</span>
         <div class="ar-hright">
           <button class="ibtn" id="arToggleCfg" type="button">Состав</button>
@@ -560,41 +614,40 @@
         <div class="ar-roster" id="arRoster"></div>
         <div class="ar-opts">
           <button class="btn-ghost" id="arAddAgent" type="button">${ic('plus')} Агент</button>
-          <label class="ar-opt">Раунды:
-            <select id="arRounds">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="3">3</option>
-              <option value="4">4</option>
-              <option value="5">5</option>
-              <option value="6">6</option>
-              <option value="8">8</option>
+          <label class="ar-opt">Лимит:
+            <select id="arMaxMsgs">
+              <option value="6">6 сообщ.</option>
+              <option value="12">12 сообщ.</option>
+              <option value="24">24 сообщ.</option>
+              <option value="40">40 сообщ.</option>
+              <option value="0">Без лимита</option>
             </select>
           </label>
           <label class="ar-opt"><input type="checkbox" id="arUseTools"> Инструменты</label>
-          <label class="ar-opt"><input type="checkbox" id="arSynth"> Финальный итог</label>
         </div>
         <div class="ar-presets">
-          <span>Пресеты:</span>
+          <span>Роли:</span>
+          <button class="ar-pbtn" type="button" data-preset="none">Без ролей</button>
           <button class="ar-pbtn" type="button" data-preset="code">Код</button>
           <button class="ar-pbtn" type="button" data-preset="debate">Дебаты</button>
           <button class="ar-pbtn" type="button" data-preset="research">Анализ</button>
         </div>
       </section>
+      <div class="ar-live-strip" id="arLiveStrip" hidden></div>
       <div class="ar-feed" id="arFeed">
         <div class="ar-feed-inner" id="arFeedInner"></div>
       </div>
       <div class="ar-foot-bar" id="arFootBar" hidden>
-        <button class="tbtn" id="arCopyAll" type="button">${ic('copy')} Копировать диалог</button>
+        <button class="tbtn" id="arCopyAll" type="button">${ic('copy')} Копировать</button>
         <button class="tbtn" id="arToChat" type="button">${ic('send')} В основной чат</button>
         <button class="tbtn" id="arClear" type="button">${ic('trash')} Очистить</button>
       </div>
       <div class="ar-dock-wrap">
         <div class="ar-dock">
-          <textarea id="arInput" rows="2" placeholder="Опишите задачу — выбранные модели обсудят и сделают её вместе…"></textarea>
+          <textarea id="arInput" rows="2" placeholder="Напишите свои цели — все выбранные модели запустятся параллельно и будут общаться вживую…"></textarea>
           <div class="ar-dock-row">
-            <span class="ar-dock-hint" id="arHint">Модели видят сообщения друг друга в реальном времени</span>
-            <button class="comment-btn" id="arCommentBtn" type="button" hidden>Коммент</button>
+            <span class="ar-dock-hint" id="arHint">Параллельный режим без кругов · роли необязательны</span>
+            <button class="comment-btn" id="arCommentBtn" type="button" hidden>Написать в эфир</button>
             <button class="btn stop" id="arStopBtn" type="button" hidden>${ic('stop')} Стоп</button>
             <button class="btn" id="arRunBtn" type="button">${ic('send')} Запустить</button>
           </div>
@@ -615,7 +668,7 @@
       const idx = roomCfg.agents.length;
       roomCfg.agents.push({
         id: uid(),
-        role: 'Агент ' + (idx + 1),
+        role: '',
         model: avail[idx % Math.max(1, avail.length)] || settings.model || '',
         effort: '',
         color: AGENT_COLORS[idx % AGENT_COLORS.length]
@@ -623,16 +676,12 @@
       saveCfg();
       renderRoster();
     };
-    wrap.querySelector('#arRounds').onchange = e => {
-      roomCfg.rounds = Math.max(1, Math.min(8, Number(e.target.value) || 3));
+    wrap.querySelector('#arMaxMsgs').onchange = e => {
+      roomCfg.maxMsgs = Number(e.target.value) || 0;
       saveCfg();
     };
     wrap.querySelector('#arUseTools').onchange = e => {
       roomCfg.useTools = !!e.target.checked;
-      saveCfg();
-    };
-    wrap.querySelector('#arSynth').onchange = e => {
-      roomCfg.synthesize = !!e.target.checked;
       saveCfg();
     };
     wrap.querySelectorAll('[data-preset]').forEach(btn => {
@@ -640,13 +689,17 @@
         const p = PRESETS[btn.dataset.preset];
         if (!p) return;
         const avail = safeModelList();
-        roomCfg.agents = p.map((item, i) => ({
-          id: uid(),
-          role: item.role,
-          model: (roomCfg.agents[i] && roomCfg.agents[i].model) || avail[i % Math.max(1, avail.length)] || settings.model || '',
-          effort: item.effort,
-          color: AGENT_COLORS[i % AGENT_COLORS.length]
-        }));
+        if (btn.dataset.preset === 'none') {
+          roomCfg.agents.forEach(a => { a.role = ''; });
+        } else {
+          roomCfg.agents = p.map((item, i) => ({
+            id: uid(),
+            role: item.role,
+            model: (roomCfg.agents[i] && roomCfg.agents[i].model) || avail[i % Math.max(1, avail.length)] || settings.model || '',
+            effort: item.effort,
+            color: AGENT_COLORS[i % AGENT_COLORS.length]
+          }));
+        }
         saveCfg();
         renderRoster();
       };
@@ -666,13 +719,19 @@
     });
 
     wrap.querySelector('#arRunBtn').onclick = startRoom;
-    wrap.querySelector('#arStopBtn').onclick = () => { if (roomController) roomController.abort(); };
+    wrap.querySelector('#arStopBtn').onclick = () => {
+      if (roomController) {
+        roomController.abort();
+        notifyRoomChange();
+      }
+    };
     wrap.querySelector('#arCommentBtn').onclick = sendRoomComment;
     wrap.querySelector('#arCopyAll').onclick = () => copyText(buildTranscriptText());
     wrap.querySelector('#arToChat').onclick = pushRoomToMainChat;
     wrap.querySelector('#arClear').onclick = () => {
-      if (roomController) roomController.abort();
+      if (roomController) { roomController.abort(); notifyRoomChange(); }
       roomLog = [];
+      roomSeq = 0;
       saveLog();
       renderFeed();
       setRoomStatus('Готово', false);
@@ -688,8 +747,7 @@
   function renderModelsDatalist() {
     if (!roomEl) return;
     const dl = roomEl.querySelector('#arModelsList');
-    const list = safeModelList();
-    dl.innerHTML = list.map(m => '<option value="' + esc(m) + '"></option>').join('');
+    dl.innerHTML = safeModelList().map(m => '<option value="' + esc(m) + '"></option>').join('');
   }
 
   function renderCfgVisibility() {
@@ -700,9 +758,8 @@
 
   function renderRoster() {
     if (!roomEl) return;
-    roomEl.querySelector('#arRounds').value = String(roomCfg.rounds);
+    roomEl.querySelector('#arMaxMsgs').value = String(roomCfg.maxMsgs);
     roomEl.querySelector('#arUseTools').checked = !!roomCfg.useTools;
-    roomEl.querySelector('#arSynth').checked = !!roomCfg.synthesize;
 
     const host = roomEl.querySelector('#arRoster');
     host.innerHTML = '';
@@ -711,7 +768,7 @@
       row.className = 'ar-row';
       row.innerHTML = `
         <span class="ar-dot" style="background:${esc(ag.color)}"></span>
-        <input class="ar-inp ar-role" type="text" maxlength="40" value="${esc(ag.role)}" placeholder="Роль">
+        <input class="ar-inp ar-role" type="text" maxlength="40" value="${esc(ag.role)}" placeholder="Роль (необязательно)">
         <input class="ar-inp ar-model" type="text" list="arModelsList" value="${esc(ag.model)}" placeholder="Model ID">
         <select class="ar-sel ar-eff" title="Effort">
           <option value="" ${ag.effort === '' ? 'selected' : ''}>Авто</option>
@@ -735,6 +792,22 @@
     roomEl.querySelector('#arAddAgent').disabled = roomCfg.agents.length >= MAX_AGENTS;
   }
 
+  function renderLiveStrip(states) {
+    if (!roomEl) return;
+    const strip = roomEl.querySelector('#arLiveStrip');
+    if (!states || !states.length) {
+      strip.hidden = true;
+      strip.innerHTML = '';
+      return;
+    }
+    strip.hidden = false;
+    strip.innerHTML = states.map(s => {
+      const cls = s.state === 'busy' ? 'busy' : s.state === 'done' ? 'done' : '';
+      const label = s.state === 'busy' ? 'пишет…' : s.state === 'wait' ? 'слушает' : s.state === 'err' ? 'ошибка' : 'готов';
+      return '<span class="ar-chip ' + cls + '"><span class="ar-dot" style="background:' + esc(s.color) + '"></span>' + esc(s.name) + ' · ' + label + '</span>';
+    }).join('');
+  }
+
   function setRoomStatus(text, running) {
     if (!roomEl) return;
     const st = roomEl.querySelector('#arStatus');
@@ -746,11 +819,11 @@
     roomEl.querySelector('#arStopBtn').hidden = !running;
     roomEl.querySelector('#arCommentBtn').hidden = !running;
     roomEl.querySelector('#arInput').placeholder = running
-      ? 'Комментарий в эфир — модели учтут без остановки…'
-      : 'Опишите задачу — выбранные модели обсудят и сделают её вместе…';
+      ? 'Сообщение в общий чат — все модели сразу услышат…'
+      : 'Напишите свои цели — все выбранные модели запустятся параллельно и будут общаться вживую…';
     roomEl.querySelector('#arHint').textContent = running
-      ? 'Живой режим: пишите правки, работа не прерывается'
-      : 'Модели видят сообщения друг друга в реальном времени';
+      ? 'Параллельный эфир: модели слушают друг друга и ваши сообщения'
+      : 'Параллельный режим без кругов · роли необязательны';
   }
 
   function renderMsgCard(m, isLive) {
@@ -771,10 +844,13 @@
     const dot = m.kind === 'agent' && m.color
       ? '<span class="ar-dot" style="background:' + esc(m.color) + '"></span>'
       : '';
+    const showModel = m.model && m.model !== m.role;
     head.innerHTML = dot
-      + '<span class="ar-mrole">' + esc(m.role || 'Модель') + '</span>'
-      + (m.model ? '<span class="ar-mmod">' + esc(m.model) + '</span>' : '')
-      + (m.roundLabel ? '<span class="ar-mtag">' + esc(m.roundLabel) + '</span>' : '');
+      + '<span class="ar-mrole">' + esc(m.role || shortModel(m.model)) + '</span>'
+      + (showModel ? '<span class="ar-mmod">' + esc(m.model) + '</span>' : '')
+      + (isLive
+        ? '<span class="ar-mtag live">в эфире…</span>'
+        : (m.tag ? '<span class="ar-mtag">' + esc(m.tag) + '</span>' : ''));
 
     const logBox = card.querySelector('.ar-mlog');
     const acts = m.activity || [];
@@ -798,7 +874,7 @@
     if (m.content) {
       renderContent(md, m.content, !!isLive);
     } else if (isLive) {
-      md.innerHTML = '<span style="color:var(--mute)">…думает</span>';
+      md.innerHTML = '<span style="color:var(--mute)">…читает и думает</span>';
     } else {
       md.innerHTML = '';
     }
@@ -825,7 +901,7 @@
   function scrollFeedIfNearBottom(force) {
     if (!roomEl) return;
     const feed = roomEl.querySelector('#arFeed');
-    const near = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140;
+    const near = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 160;
     if (force || near) feed.scrollTop = feed.scrollHeight;
   }
 
@@ -835,7 +911,7 @@
     inner.innerHTML = '';
     roomEl.querySelector('#arFootBar').hidden = roomLog.length === 0;
     if (!roomLog.length) {
-      inner.innerHTML = '<div class="ar-empty"><b>Живая работа нескольких моделей</b>Выберите 2–5 моделей и роли наверху, опишите задачу и нажмите «Запустить». Модели будут обсуждать, проверять друг друга, искать в сети, собирать файлы и отвечать в прямом эфире.</div>';
+      inner.innerHTML = '<div class="ar-empty"><b>Параллельная комната моделей</b>Выберите 2–5 моделей (роли необязательны — можете просто написать свои цели прямо внизу) и нажмите «Запустить». Модели стартуют одновременно, читают сообщения друг друга, спорят и работают без всяких кругов.</div>';
       return;
     }
     roomLog.forEach(m => inner.appendChild(renderMsgCard(m, false)));
@@ -850,14 +926,14 @@
     inputEl.value = '';
     roomCfg.task = '';
     saveCfg();
-    roomLiveComments.push(txt);
     const cm = {
       id: uid(),
+      seq: nextSeq(),
       kind: 'comment',
-      role: 'Ваш комментарий',
+      role: 'Вы',
       model: '',
-      color: '#ff6b35',
-      roundLabel: 'В эфир',
+      color: 'var(--acc)',
+      tag: 'В эфир',
       content: txt,
       activity: [],
       t: Date.now()
@@ -867,12 +943,13 @@
     roomEl.querySelector('#arFootBar').hidden = false;
     scrollFeedIfNearBottom(true);
     saveLog();
-    note('комментарий передан моделям');
+    notifyRoomChange();
+    note('сообщение отправлено всем моделям');
   }
 
   function buildTranscriptText() {
     return roomLog.map(m => {
-      const head = m.kind === 'user' ? '[ЗАДАЧА]' : m.kind === 'comment' ? '[КОММЕНТАРИЙ ПОЛЬЗОВАТЕЛЯ]' : ('[' + m.role + (m.model ? ' · ' + m.model : '') + ' | ' + (m.roundLabel || '') + ']');
+      const head = m.kind === 'user' ? '[ЦЕЛЬ]' : m.kind === 'comment' ? '[ПОЛЬЗОВАТЕЛЬ]' : ('[' + m.role + (m.model && m.model !== m.role ? ' · ' + m.model : '') + ']');
       return head + '\n' + (m.content || m.error || '');
     }).join('\n\n---\n\n');
   }
@@ -913,14 +990,15 @@
     note('результат добавлен в чат');
   }
 
-  function formatHistoryForAgent(agent, history, taskText) {
-    const lines = history.map(m => {
-      if (m.kind === 'user') return '[Задача пользователя]:\n' + m.content;
-      if (m.kind === 'comment') return '[ЖИВОЙ КОММЕНТАРИЙ ПОЛЬЗОВАТЕЛЯ]:\n' + m.content;
-      const who = m.role + (m.model ? ' (' + m.model + ')' : '');
-      return '[' + who + ' · ' + (m.roundLabel || '') + ']:\n' + (m.content || '');
+  function buildPromptForAgent(myName, myId, rosterNames) {
+    const recent = roomLog.slice(-28).map(m => {
+      if (m.kind === 'user') return '[Цель пользователя]:\n' + m.content;
+      if (m.kind === 'comment') return '[СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ]:\n' + m.content;
+      const who = m.agentId === myId ? (myName + ' (это ты)') : (m.role + (m.model && m.model !== m.role ? ' (' + m.model + ')' : ''));
+      const status = m.streaming ? ' [пишет сейчас]' : '';
+      return '[' + who + status + ']:\n' + (m.content || '(думает…)');
     }).join('\n\n');
-    return 'Общая задача: ' + taskText + '\n\nХод обсуждения:\n' + lines + '\n\nТвоя очередь ответить как «' + agent.role + '».';
+    return 'Участники комнаты: ' + rosterNames + '\n\nОбщий живой чат:\n' + recent + '\n\nОтвечай от своего имени («' + myName + '»). Реагируй на цели пользователя и слова других моделей: спорь по делу, поправляй ошибки, развивай идеи или выполняй часть задачи. Если всё уже полностью решено и тебе нечего добавить к словам остальных — ответь строго одним словом: [ГОТОВО]';
   }
 
   async function startRoom() {
@@ -933,19 +1011,27 @@
     }
     const inputEl = roomEl.querySelector('#arInput');
     const task = inputEl.value.trim();
-    if (!task) { note('введите задачу'); inputEl.focus(); return; }
+    if (!task) { note('введите цели для моделей'); inputEl.focus(); return; }
 
-    const activeAgents = roomCfg.agents.filter(a => a.role.trim() && (a.model.trim() || settings.model));
+    const activeAgents = roomCfg.agents
+      .map((a, i) => ({
+        id: a.id || uid(),
+        role: String(a.role || '').trim(),
+        model: String(a.model || '').trim() || settings.model,
+        effort: a.effort || '',
+        color: a.color || AGENT_COLORS[i % AGENT_COLORS.length],
+        name: agentDisplayName({ role: a.role, model: a.model || settings.model }, i)
+      }))
+      .filter(a => !!a.model);
+
     if (activeAgents.length < MIN_AGENTS) {
-      note('нужно минимум ' + MIN_AGENTS + ' агента с указанными моделями');
+      note('нужно минимум ' + MIN_AGENTS + ' модели');
       return;
     }
-    activeAgents.forEach(a => { if (!a.model.trim()) a.model = settings.model; });
     saveCfg();
 
     roomController = new AbortController();
     const signal = roomController.signal;
-    roomLiveComments = [];
     roomCfgOpen = false;
     renderCfgVisibility();
     inputEl.value = '';
@@ -957,11 +1043,12 @@
 
     const userEntry = {
       id: uid(),
+      seq: nextSeq(),
       kind: 'user',
-      role: 'Задача',
+      role: 'Вы',
       model: '',
       color: '#eceae4',
-      roundLabel: 'Старт',
+      tag: 'Цель',
       content: task,
       activity: [],
       t: Date.now()
@@ -973,29 +1060,82 @@
     saveLog();
 
     const discoveredUrls = new Set();
-    const urlMatches = task.match(/https?:\/\/[^\s<>"'`]+/g) || [];
-    urlMatches.forEach(u => discoveredUrls.add(normSearchUrl(u)));
+    (task.match(/https?:\/\/[^\s<>"'`]+/g) || []).forEach(u => discoveredUrls.add(normSearchUrl(u)));
     const allowUrl = u => {
       const sn = normSearchUrl(u);
       return !!sn && discoveredUrls.has(sn);
     };
 
-    const totalRounds = roomCfg.rounds;
-    const rosterNames = activeAgents.map(a => a.role + ' (' + a.model + ')').join(', ');
+    const rosterNames = activeAgents.map(a => a.name + (a.role && a.model !== a.role ? ' (' + a.model + ')' : '')).join(', ');
+    const maxMsgs = Number(roomCfg.maxMsgs) || 0;
+    let totalAgentMsgs = 0;
 
-    try {
-      const runTurn = async (agent, roundLabel, isSynth) => {
-        if (signal.aborted) { const ab = new Error('остановлено'); ab.name = 'AbortError'; throw ab; }
-        setRoomStatus(roundLabel + ' · ' + agent.role, true);
+    const agentStates = activeAgents.map(a => ({
+      id: a.id,
+      name: a.name,
+      color: a.color,
+      state: 'wait',
+      lastReadSeq: userEntry.seq - 1,
+      turns: 0,
+      hasSpoken: false
+    }));
+
+    const refreshStatus = () => {
+      renderLiveStrip(agentStates);
+      const busyCount = agentStates.filter(s => s.state === 'busy').length;
+      const limitLbl = maxMsgs > 0 ? (totalAgentMsgs + '/' + maxMsgs) : String(totalAgentMsgs);
+      setRoomStatus('В эфире: ' + busyCount + '/' + activeAgents.length + ' · ' + limitLbl, true);
+    };
+    refreshStatus();
+
+    const runWorker = async (ag, st, idx) => {
+      // Tiny stagger only to keep initial API burst smooth; all run simultaneously
+      if (idx > 0) await waitForRoomChange(idx * 260, signal);
+
+      while (!signal.aborted) {
+        if (maxMsgs > 0 && totalAgentMsgs >= maxMsgs) {
+          st.state = 'done';
+          refreshStatus();
+          return;
+        }
+
+        // Check for unseen messages from the user or other models
+        const hasNewForMe = roomLog.some(m =>
+          (m.seq || 0) > st.lastReadSeq && m.agentId !== ag.id && !m.error
+        );
+
+        if (!hasNewForMe && st.hasSpoken) {
+          const othersBusy = agentStates.some(o => o.id !== ag.id && o.state === 'busy');
+          if (!othersBusy) {
+            st.state = 'done';
+            refreshStatus();
+            return;
+          }
+          st.state = 'wait';
+          refreshStatus();
+          await waitForRoomChange(1100, signal);
+          continue;
+        }
+
+        // Snapshot latest seen seq BEFORE generating so messages arriving DURING our turn wake us again
+        const seenBefore = roomSeq;
+        st.lastReadSeq = seenBefore;
+        st.state = 'busy';
+        st.turns += 1;
+        totalAgentMsgs += 1;
+        refreshStatus();
 
         const entry = {
           id: uid(),
+          seq: nextSeq(),
+          agentId: ag.id,
           kind: 'agent',
-          role: agent.role,
-          model: agent.model,
-          color: agent.color,
-          roundLabel,
+          role: ag.name,
+          model: ag.model,
+          color: ag.color,
+          tag: '',
           content: '',
+          streaming: true,
           activity: [],
           t: Date.now()
         };
@@ -1005,18 +1145,17 @@
         scrollFeedIfNearBottom(true);
 
         const sys = [
-          'Ты участник командной комнаты ИИ-моделей. Твоя роль: ' + agent.role + '.',
-          'Состав команды: ' + rosterNames + '.',
-          isSynth
-            ? 'Подведи финальный итог всей работы команды: собери лучшее решение, устрани противоречия и выведи готовые файлы блоком ```file:имя.расширение или через create_file.'
-            : 'Внимательно читай сообщения коллег, дополняй, спорь по делу, исправляй ошибки и продвигай задачу к готовому результату. Пиши кратко и по сути. Файлы выводи блоком ```file:имя.расширение или через create_file.',
+          'Ты участвуешь в живом параллельном чате нескольких ИИ-моделей. Твоё имя в чате: ' + ag.name + '.',
+          ag.role ? ('Заданная роль: ' + ag.role + '.') : 'Отдельной роли нет — ориентируйся на цели пользователя в чате.',
+          'Участники работают одновременно, без строгой очереди: читай, что пишут другие, спорь по существу, исправляй ошибки, дополняй, договаривайся о решении.',
+          'Пиши компактно и по делу. Файлы выводи блоком ```file:имя.расширение или через create_file.',
           roomCfg.useTools
-            ? 'Доступны инструменты: web_search, open_url (offset/limit), create_file' + (typeof hasBrowser === 'function' && hasBrowser() ? ' и ПК-среда браузера browser_*.' : '.')
-            : 'Работай без инструментов, только рассуждением и кодом/текстом.'
+            ? 'Доступны: web_search, open_url (offset/limit), create_file' + (typeof hasBrowser === 'function' && hasBrowser() ? ' и браузер browser_*.' : '.')
+            : 'Работай без внешних инструментов.'
         ].join('\n');
 
         let raf = 0;
-        const scheduleCard = (isLive) => {
+        const scheduleCard = isLive => {
           if (raf) return;
           raf = requestAnimationFrame(() => {
             raf = 0;
@@ -1025,20 +1164,18 @@
           });
         };
 
-        const historyBefore = roomLog.slice(0, -1);
         try {
           const res = await runModelLoop({
-            model: agent.model,
-            effort: agent.effort,
+            model: ag.model,
+            effort: ag.effort,
             systemPromptText: sys,
-            messages: [{ role: 'user', content: formatHistoryForAgent(agent, historyBefore, task) }],
+            messages: [{ role: 'user', content: buildPromptForAgent(ag.name, ag.id, rosterNames) }],
             useTools: roomCfg.useTools,
-            maxSteps: roomCfg.useTools ? 8 : 1,
+            maxSteps: roomCfg.useTools ? 6 : 1,
             signal,
             canOpen: allowUrl,
             discoveredUrls,
             el: card,
-            onLiveComments: () => roomLiveComments.length ? roomLiveComments.splice(0, roomLiveComments.length) : null,
             onActivity: acts => {
               entry.activity = acts.slice();
               scheduleCard(true);
@@ -1049,42 +1186,68 @@
             }
           });
           if (raf) { cancelAnimationFrame(raf); raf = 0; }
-          entry.content = res.content || '_Пустой ответ._';
+          entry.streaming = false;
+          const clean = (res.content || '').trim();
+          const isPass = /^\[?(готово|пас|done|pass)\]?\.?$/i.test(clean);
           entry.activity.forEach(a => { a.done = true; });
+          st.hasSpoken = true;
+
+          if (isPass) {
+            // Remove quiet pass card so feed stays clean, stay ready for new user comments while room runs
+            const pos = roomLog.indexOf(entry);
+            if (pos >= 0) roomLog.splice(pos, 1);
+            card.remove();
+            st.state = 'done';
+            st.lastReadSeq = Math.max(st.lastReadSeq, roomSeq);
+            refreshStatus();
+            notifyRoomChange();
+            saveLog();
+            const stillActive = agentStates.some(o => o.id !== ag.id && o.state === 'busy');
+            if (!stillActive) return;
+            await waitForRoomChange(1500, signal);
+            continue;
+          }
+
+          entry.content = clean || '_Пустой ответ._';
+          entry.seq = nextSeq(); // bump seq so peers see this finished message as fresh
           updateMsgCard(card, entry, false);
+          saveLog();
+          notifyRoomChange();
         } catch (e) {
           if (raf) { cancelAnimationFrame(raf); raf = 0; }
+          entry.streaming = false;
           if (e.name === 'AbortError') {
             entry.content = entry.content || '_Остановлено._';
             updateMsgCard(card, entry, false);
-            throw e;
+            st.state = 'done';
+            refreshStatus();
+            return;
           }
-          entry.error = humanError ? humanError(e) : (e.message || 'ошибка');
+          entry.error = typeof humanError === 'function' ? humanError(e) : (e.message || 'ошибка');
           updateMsgCard(card, entry, false);
+          st.state = 'err';
+          saveLog();
+          notifyRoomChange();
+          refreshStatus();
+          return;
         }
-        saveLog();
-      };
+      }
+      st.state = 'done';
+      refreshStatus();
+    };
 
-      for (let r = 1; r <= totalRounds; r++) {
-        for (const agent of activeAgents) {
-          await runTurn(agent, 'Раунд ' + r + '/' + totalRounds, false);
-        }
-      }
-      if (roomCfg.synthesize && !signal.aborted) {
-        await runTurn(activeAgents[0], 'Итог', true);
-      }
-      setRoomStatus('Готово', false);
-      note('комната агентов завершила работу');
-    } catch (e) {
-      if (e.name === 'AbortError') {
+    try {
+      await Promise.all(activeAgents.map((ag, i) => runWorker(ag, agentStates[i], i)));
+      if (signal.aborted) {
         setRoomStatus('Остановлено', false);
         note('остановлено');
       } else {
-        setRoomStatus('Ошибка', false);
-        note(e.message || 'ошибка в комнате агентов');
+        setRoomStatus('Готово', false);
+        note('все модели завершили');
       }
     } finally {
       roomController = null;
+      renderLiveStrip(null);
       saveLog();
     }
   }
@@ -1102,7 +1265,6 @@
 
   window.isAgentsRoomOpen = () => !!(roomEl && roomEl.classList.contains('open'));
 
-  // Inject styles immediately and bind top-bar button
   injectStyles();
   const ab = document.getElementById('agentsBtn');
   if (ab) ab.onclick = window.openAgentsRoom;

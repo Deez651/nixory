@@ -21,8 +21,10 @@ class NativeHttpClient(
 ) {
   private val client = OkHttpClient.Builder()
     .connectTimeout(30, TimeUnit.SECONDS)
-    .writeTimeout(60, TimeUnit.SECONDS)
-    .readTimeout(180, TimeUnit.SECONDS)
+    .writeTimeout(90, TimeUnit.SECONDS)
+    .readTimeout(600, TimeUnit.SECONDS)
+    .pingInterval(20, TimeUnit.SECONDS)
+    .retryOnConnectionFailure(true)
     .followRedirects(true)
     .followSslRedirects(true)
     .build()
@@ -154,9 +156,10 @@ class NativeHttpClient(
             emitEvent(JSONObject().put("type", "end").put("id", id))
           }
         }
-      } catch (_: IOException) {
+      } catch (e: IOException) {
         val aborted = call.isCanceled() || abortedIds.remove(id)
-        emitError(id, aborted = aborted, message = if (aborted) "Aborted" else "Failed to fetch")
+        val detail = e.message?.takeIf { it.isNotBlank() }?.take(160) ?: "Connection interrupted"
+        emitError(id, aborted = aborted, message = if (aborted) "Aborted" else detail)
       } finally {
         activeCalls.remove(id)
         abortedIds.remove(id)
