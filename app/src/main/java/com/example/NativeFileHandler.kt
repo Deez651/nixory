@@ -11,8 +11,6 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.MimeTypeMap
 import android.widget.Toast
-import androidx.core.content.FileProvider
-import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -168,6 +166,114 @@ object NativeFileHandler {
     }
   }
 
+  fun copyFileToUri(context: Context, uri: Uri, filename: String, file: java.io.File): FileActionResult {
+    return try {
+      val out = context.contentResolver.openOutputStream(uri, "wt")
+        ?: context.contentResolver.openOutputStream(uri)
+        ?: throw IOException("Failed to open output stream")
+      out.use { stream ->
+        file.inputStream().use { input ->
+          input.copyTo(stream, 16 * 1024)
+        }
+        stream.flush()
+      }
+      FileActionResult(true, context.getString(R.string.download_saved, filename))
+    } catch (e: Exception) {
+      val msg = context.getString(R.string.download_error)
+      FileActionResult(
+        false,
+        e.localizedMessage?.takeIf { it.isNotBlank() }?.let { "$msg: $it" } ?: msg
+      )
+    }
+  }
+
+  fun trySaveFileToDownloads(
+    context: Context,
+    rawFilename: String,
+    requestedMime: String?,
+    sourceFile: java.io.File
+  ): Pair<FileActionResult, String> {
+    val filename = sanitizeFilename(rawFilename)
+    val mimeType = resolveMimeType(filename, requestedMime)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val uniqueName = makeUniqueFilename(filename)
+      val names = listOf(filename, uniqueName)
+      val mimes = if (mimeType != "application/octet-stream") {
+        listOf(mimeType, "application/octet-stream")
+      } else {
+        listOf("application/octet-stream")
+      }
+      var lastError: String? = null
+      for (name in names) {
+        for (mime in mimes) {
+          val (savedName, err) = saveFileToMediaStoreDownloads(context, name, mime, sourceFile)
+          if (savedName != null) {
+            return FileActionResult(true, context.getString(R.string.download_saved, savedName)) to savedName
+          }
+          if (!err.isNullOrBlank()) lastError = err
+        }
+      }
+      return FileActionResult(false, lastError ?: "", needsPicker = true) to filename
+    }
+    return FileActionResult(false, "", needsPicker = true) to filename
+  }
+
+  private fun saveFileToMediaStoreDownloads(
+    context: Context,
+    filename: String,
+    mimeType: String,
+    sourceFile: java.io.File
+  ): Pair<String?, String?> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null to null
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+      put(MediaStore.Downloads.DISPLAY_NAME, filename)
+      put(MediaStore.Downloads.MIME_TYPE, mimeType)
+      put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+      put(MediaStore.Downloads.IS_PENDING, 1)
+    }
+    val uri = try {
+      resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+    } catch (e: Exception) {
+      return null to e.localizedMessage
+    } ?: return null to "MediaStore вернул null"
+
+    var wroteBytes = false
+    return try {
+      resolver.openOutputStream(uri)?.use { stream ->
+        sourceFile.inputStream().use { input ->
+          input.copyTo(stream, 16 * 1024)
+        }
+        stream.flush()
+      } ?: throw IOException("Failed to open output stream")
+      wroteBytes = true
+
+      try {
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+      } catch (_: Exception) {
+        // File bytes are already written
+      }
+
+      var actualName = filename
+      try {
+        resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { c ->
+          if (c.moveToFirst()) {
+            val idx = c.getColumnIndex(MediaStore.Downloads.DISPLAY_NAME)
+            if (idx >= 0) {
+              c.getString(idx)?.takeIf { it.isNotBlank() }?.let { actualName = it }
+            }
+          }
+        }
+      } catch (_: Exception) {}
+      actualName to null
+    } catch (e: Exception) {
+      if (!wroteBytes) {
+        try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+      }
+      (if (wroteBytes) filename else null) to e.localizedMessage
+    }
+  }
+
   private fun saveToMediaStoreDownloads(
     context: Context,
     filename: String,
@@ -229,37 +335,6 @@ object NativeFileHandler {
         }
       }
       (if (wroteBytes) filename else null) to e.localizedMessage
-    }
-  }
-
-  fun shareViaCacheFile(context: Context, prepared: PreparedFile): FileActionResult {
-    return try {
-      val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-      val file = File(dir, prepared.filename)
-      file.writeBytes(prepared.bytes)
-
-      val uri = FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        file
-      )
-
-      val shareIntent = Intent(Intent.ACTION_SEND).apply {
-        type = prepared.mimeType
-        putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TITLE, prepared.filename)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      }
-      val chooser = Intent.createChooser(shareIntent, context.getString(R.string.share_file_title))
-      chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      context.startActivity(chooser)
-      FileActionResult(true, "файл передан: ${prepared.filename}")
-    } catch (e: Exception) {
-      val msg = context.getString(R.string.download_error)
-      FileActionResult(
-        false,
-        e.localizedMessage?.takeIf { it.isNotBlank() }?.let { "$msg: $it" } ?: msg
-      )
     }
   }
 

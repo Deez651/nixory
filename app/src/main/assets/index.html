@@ -137,6 +137,10 @@ input,textarea{font:inherit;color:inherit;border-radius:var(--r-sm)}
 .ti .ta{color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 .tr{padding-left:18px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ti.fail+.tr{color:var(--err)}
+.log-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.log-bar span{font-size:11px;color:var(--mute)}
+.watch-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;min-height:34px;border-radius:var(--r-pill);border:1px solid var(--acc);background:var(--acc-soft);color:var(--acc);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.watch-btn:hover{background:var(--acc);color:var(--bg)}
 .ask{border:1px solid var(--acc);background:var(--bg2);border-radius:var(--r-md);padding:14px;margin:6px 0 12px;font-size:12.5px}
 .ask .q b{color:var(--acc);font-weight:600}
 .ask pre{color:var(--dim);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;white-space:pre-wrap;word-break:break-all;max-height:160px;overflow:auto;margin:10px 0;font:inherit;font-size:12px}
@@ -497,7 +501,7 @@ input[type=range]{width:100%;accent-color:var(--acc);margin-top:4px}
           <button type="button" data-mt="32768">32K</button>
           <button type="button" data-mt="65536">64K</button>
         </div>
-        <div class="hint2">Повышает максимальный размер файлов. Приложение принимает файлы до 20 МБ; фактический потолок зависит от сервера/модели.</div>
+        <div class="hint2">Повышает максимальный размер ответа. Приложение принимает и сохраняет файлы до 40 МБ; фактический потолок одного ответа зависит от сервера/модели.</div>
       </div>
       <div class="f">
         <div class="l"><label for="sTemp">Температура</label><span id="tempVal">0.7</span></div>
@@ -561,11 +565,6 @@ input[type=range]{width:100%;accent-color:var(--acc);margin-top:4px}
   <div class="p-foot"><button class="btn-ghost" id="cancelSettings" type="button">Отмена</button><button class="btn" id="saveSettings" type="button">Сохранить</button></div>
 </aside>
 
-<div class="sheet" id="preview">
-  <div class="s-head"><span class="nm" id="pvName"></span><div class="r"><button class="btn" id="pvDl" type="button" data-i="download">Скачать</button><button class="ibtn ico-only" id="pvClose" type="button" data-i="x" title="Закрыть"></button></div></div>
-  <iframe id="pvFrame" sandbox="allow-scripts allow-modals" referrerpolicy="no-referrer" title="Просмотр"></iframe>
-</div>
-
 <div class="lightbox" id="lightbox"><img alt=""></div>
 
 <div class="intro" id="intro" hidden>
@@ -587,9 +586,9 @@ const CHAT_PATH = '/chat/completions';
 const MODELS_PATH = '/models';
 const PUBLIC_PROXY = 'https://corsproxy.io/?url=';
 const MCP_PROTO = '2025-06-18';
-const MAX_TEXT = 180000;
+const MAX_TEXT = 400000;
 const MAX_FILES = 10;
-const MAX_SIZE = 25 * 1024 * 1024;
+const MAX_SIZE = 40 * 1024 * 1024;
 const COARSE = matchMedia('(pointer:coarse)').matches;
 const IDLE = COARSE ? '/ команды' : '/ команды · ↵ отправить · ⇧↵ перенос';
 
@@ -619,7 +618,6 @@ const IC = {
   copy: '<rect x="8" y="8" width="11" height="11"/><path d="M5 15V5h10"/>',
   redo: '<path d="M18.5 12a6.5 6.5 0 1 1-1.9-4.6"/><path d="M19 4v4h-4"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
-  open: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
@@ -835,19 +833,6 @@ function downloadText(name, content) {
     note('не удалось скачать файл');
   }
 }
-function previewText(name, content) {
-  try {
-    $('#pvName').textContent = 'просмотр: ' + name;
-    $('#pvFrame').srcdoc = extOf(name) === 'svg'
-      ? '<!DOCTYPE html><html><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fff">' + content + '</body></html>'
-      : content;
-    $('#pvDl').onclick = () => downloadText(name, content);
-    $('#preview').classList.add('open');
-  } catch (e) {
-    note('не удалось открыть просмотр');
-  }
-}
-function closePreview() { $('#preview').classList.remove('open'); $('#pvFrame').srcdoc = ''; }
 function copyText(t) { navigator.clipboard.writeText(t).then(() => note('скопировано')).catch(() => note('не удалось скопировать')); }
 
 function fileCard(f) {
@@ -868,7 +853,6 @@ function fileCard(f) {
       b.appendChild(x);
     };
     add('download', 'Скачать', () => downloadText(f.name, f.body), true);
-    if (['html', 'htm', 'svg'].includes(ext)) add('open', 'Открыть', () => previewText(f.name, f.body), false);
     add('copy', 'Копия', () => copyText(f.body), false);
     e.appendChild(b);
   }
@@ -1160,11 +1144,19 @@ function liveText(m) {
 }
 const actLabel = a => a.label || (a.type === 'open' ? 'Чтение' : 'Поиск');
 function updateAi(el, m, live) {
-  el.querySelector('.log').innerHTML = (m.activity || []).map(a => {
+  const actsArr = m.activity || [];
+  const logEl = el.querySelector('.log');
+  let logHtml = actsArr.map(a => {
     const cls = !a.done ? 'run' : a.failed ? 'fail' : 'ok';
     const res = !a.done ? (a.info || 'выполняется') : (a.info || (a.failed ? 'ошибка' : 'готово'));
     return '<div class="ti ' + cls + '"><span class="b">●</span><span class="tn">' + esc(actLabel(a)) + '</span><span class="ta">' + esc(a.q || '') + '</span></div><div class="tr">⎿  ' + esc(res) + '</div>';
   }).join('');
+  if (actsArr.some(a => a.type === 'browser') && hasBrowser()) {
+    logHtml += '<div class="log-bar"><span>Среда браузера ИИ</span><button class="watch-btn" type="button" data-watch="1">' + ic('globe') + 'Смотреть браузер</button></div>';
+  }
+  logEl.innerHTML = logHtml;
+  const wb = logEl.querySelector('[data-watch]');
+  if (wb) wb.onclick = () => { if (window.BaseBrowser) window.BaseBrowser.show(); };
   const { content, think } = splitThink(m.content);
   const reasoning = ((m.reasoning || '') + (think || '')).trim();
   const slot = el.querySelector('.th-slot');
@@ -1300,7 +1292,7 @@ async function docxToText(file) {
 async function addFiles(list) {
   for (const file of [...list]) {
     if (pending.length >= MAX_FILES) { note('не больше ' + MAX_FILES + ' файлов'); break; }
-    if (file.size > MAX_SIZE) { note(file.name + ': больше 25 МБ'); continue; }
+    if (file.size > MAX_SIZE) { note(file.name + ': больше 40 МБ'); continue; }
     const item = { id: uid(), name: file.name || 'image.png', size: file.size, type: file.type || '', kind: null, data: null, loading: true };
     pending.push(item); renderPending();
     try {
@@ -1337,66 +1329,513 @@ function renderPending() {
 }
 
 const TOOLS = [
-  { type: 'function', function: { name: 'web_search', description: 'Поиск в интернете. Возвращает заголовки, ссылки и сниппеты. Используй для свежих новостей, фактов, цен, событий и всего, в чём не уверен.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Поисковый запрос' } }, required: ['query'] } } },
-  { type: 'function', function: { name: 'open_url', description: 'Открыть веб-страницу и получить её текст. Открывать можно только ссылки из результатов web_search или из сообщений пользователя.', parameters: { type: 'object', properties: { url: { type: 'string', description: 'Полный URL страницы' } }, required: ['url'] } } }
+  {
+    type: 'function',
+    function: {
+      name: 'web_search',
+      description: 'Поиск в интернете. Возвращает структурированный JSON со списком результатов (index, title, url, domain, snippet). Используй max_results до 20 и site для точного поиска.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Поисковый запрос' },
+          max_results: { type: 'integer', description: 'Сколько результатов вернуть (по умолчанию 12, макс. 20)' },
+          site: { type: 'string', description: 'Ограничить поиск доменом (например, ilibrary.ru)' }
+        },
+        required: ['query']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'open_url',
+      description: 'Открыть веб-страницу и прочитать её текст постранично. Возвращает JSON с метаданными (total_length, offset, returned_length, has_more, next_offset) и content. Для длинных страниц вызывай повторно с offset = next_offset, пока has_more === true.',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: { type: 'string', description: 'Полный URL страницы (http/https)' },
+          offset: { type: 'integer', description: 'Смещение в символах от начала текста (по умолчанию 0)' },
+          limit: { type: 'integer', description: 'Максимум символов за один вызов (по умолчанию 15000, макс. 40000)' }
+        },
+        required: ['url']
+      }
+    }
+  }
 ];
+
+const hasBrowser = () => !!(window.BaseBrowser && typeof window.BaseBrowser.available === 'function' && window.BaseBrowser.available());
+const BROWSER_TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'browser_open',
+      description: 'Открыть URL в реальном браузере (с выполнением JavaScript, куки и историей). Возвращает url, title, scroll_y, scroll_height, at_bottom и видимый текст экрана.',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: { type: 'string', description: 'Полный http/https URL' },
+          wait_ms: { type: 'integer', description: 'Ожидание рендера JS после загрузки (по умолчанию 1000, макс. 6000)' }
+        },
+        required: ['url']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_scroll',
+      description: 'Прокрутить текущую страницу в браузере (поддерживает ленивую загрузку и бесконечную ленту). Возвращает новую позицию скролла и видимый текст.',
+      parameters: {
+        type: 'object',
+        properties: {
+          direction: { type: 'string', enum: ['down', 'up'], description: 'Направление прокрутки (по умолчанию down)' },
+          amount: { type: 'integer', description: 'Пиксели прокрутки (необязательно, по умолчанию ~78% экрана)' },
+          to_bottom: { type: 'boolean', description: 'Прокрутить в самый низ страницы' },
+          to_top: { type: 'boolean', description: 'Прокрутить в самый верх страницы' }
+        }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_read',
+      description: 'Прочитать текущую страницу в браузере: mode="text" (весь текст с постраничным чтением offset/limit и has_more/next_offset) или mode="interactive" (список ссылок, кнопок и полей с ref для клика/ввода).',
+      parameters: {
+        type: 'object',
+        properties: {
+          mode: { type: 'string', enum: ['text', 'interactive'], description: 'Режим чтения (по умолчанию text)' },
+          offset: { type: 'integer', description: 'Смещение в символах для mode=text (по умолчанию 0)' },
+          limit: { type: 'integer', description: 'Максимум символов для mode=text (по умолчанию 15000, макс. 40000)' }
+        }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_click',
+      description: 'Кликнуть по ссылке, кнопке или элементу на текущей странице (по ref из browser_read interactive, по видимому тексту или CSS-селектору).',
+      parameters: {
+        type: 'object',
+        properties: {
+          ref: { type: 'integer', description: 'Номер элемента из browser_read(mode="interactive")' },
+          text: { type: 'string', description: 'Видимый текст кнопки или ссылки' },
+          selector: { type: 'string', description: 'CSS-селектор элемента' }
+        }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_type',
+      description: 'Ввести текст в поле ввода/поиска на текущей странице (по ref или CSS-селектору) и при необходимости отправить форму.',
+      parameters: {
+        type: 'object',
+        properties: {
+          ref: { type: 'integer', description: 'Номер поля из browser_read(mode="interactive")' },
+          selector: { type: 'string', description: 'CSS-селектор поля' },
+          text: { type: 'string', description: 'Вводимый текст' },
+          submit: { type: 'boolean', description: 'Нажать Enter / отправить форму после ввода' }
+        },
+        required: ['text']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_back',
+      description: 'Вернуться на предыдущую страницу в истории браузера.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_download',
+      description: 'Скачать файл (до 40 МБ) по прямой ссылке или с текущей страницы браузера в папку «Загрузки» устройства с куки браузера. Для текстовых файлов возвращает content_preview.',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: { type: 'string', description: 'URL файла (если не указан — текущий URL браузера)' },
+          filename: { type: 'string', description: 'Имя файла при сохранении (необязательно)' }
+        }
+      }
+    }
+  }
+];
+
+const pageCache = new Map();
+const PAGE_CACHE_LIMIT = 24;
+const DEFAULT_OPEN_LIMIT = 15000;
+const MAX_OPEN_LIMIT = 40000;
+
+function normSearchUrl(u) {
+  try {
+    const p = new URL(String(u || '').trim());
+    p.hash = '';
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid'].forEach(k => p.searchParams.delete(k));
+    const s = p.toString();
+    return s.length > 1 && p.pathname === '/' && !p.search ? s.replace(/\/$/, '') : s.replace(/\/$/, '');
+  } catch (e) {
+    return String(u || '').trim().replace(/#.*$/, '').replace(/\/$/, '');
+  }
+}
+
 function packResults(q, items) {
+  const clean = items.map((it, i) => ({
+    index: i + 1,
+    title: String(it.title || hostOf(it.url)).trim(),
+    url: String(it.url || '').trim(),
+    domain: hostOf(it.url),
+    snippet: String(it.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 480)
+  }));
   return {
-    results: items,
-    text: 'Результаты поиска по запросу "' + q + '":\n\n' + items.map((it, i) => '[' + (i + 1) + '] ' + it.title + '\n' + it.url + '\n' + (it.snippet || '')).join('\n\n') + '\n\nЧтобы прочитать страницу целиком, вызови open_url.'
+    results: clean,
+    text: JSON.stringify({
+      query: q,
+      total_results: clean.length,
+      results: clean,
+      note: 'Для чтения длинных страниц используй open_url с offset и limit; проверяй has_more и next_offset.'
+    })
   };
 }
-function parseDDG(md) {
+
+function mergeSearchItems(base, extra, maxN) {
+  const seen = new Set(base.map(x => normSearchUrl(x.url)));
+  const out = base.slice();
+  for (const it of extra) {
+    if (!it || !it.url || !/^https?:\/\//i.test(it.url)) continue;
+    const key = normSearchUrl(it.url);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(it);
+    if (out.length >= maxN) break;
+  }
+  return out.slice(0, maxN);
+}
+
+function parseDDG(md, maxN) {
   const out = [], seen = new Set();
-  const re = /\[([^\]]{3,200})\]\((https?:\/\/[^)\s]+)\)/g; let m;
-  while ((m = re.exec(md)) && out.length < 8) {
+  const re = /\[([^\]]{3,220})\]\((https?:\/\/[^)\s]+)\)/g; let m;
+  while ((m = re.exec(md)) && out.length < (maxN || 16)) {
     if (md[m.index - 1] === '!') continue;
     let url = m[2]; const u = url.match(/[?&]uddg=([^&]+)/);
     if (u) { try { url = decodeURIComponent(u[1]); } catch (e) {} }
-    if (/duckduckgo\.com/.test(url) || seen.has(url)) continue;
+    if (/duckduckgo\.com/i.test(url)) continue;
+    const key = normSearchUrl(url);
+    if (seen.has(key)) continue;
     const title = m[1].replace(/[*_`#]/g, '').trim();
-    if (!title || /^image/i.test(title)) continue;
-    seen.add(url);
-    const after = md.slice(re.lastIndex, re.lastIndex + 500).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
-    out.push({ title, url, snippet: after.slice(0, 300) });
+    if (!title || /^image/i.test(title) || /^next\b/i.test(title)) continue;
+    seen.add(key);
+    const after = md.slice(re.lastIndex, re.lastIndex + 600).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
+    out.push({ title, url, snippet: after.slice(0, 480) });
   }
   return out;
 }
-async function wikiSearch(q) {
-  const lang = /[а-яё]/i.test(q) ? 'ru' : 'en';
+
+function parseDDGHtml(html, maxN) {
   try {
-    const r = await fetch('https://' + lang + '.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(q) + '&format=json&origin=*&srlimit=6');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const out = [], seen = new Set();
+    doc.querySelectorAll('.result, .results_links').forEach(node => {
+      if (out.length >= (maxN || 16)) return;
+      const a = node.querySelector('a.result__a, h2 a');
+      if (!a) return;
+      let href = (a.getAttribute('href') || '').trim();
+      const um = href.match(/[?&]uddg=([^&]+)/);
+      if (um) { try { href = decodeURIComponent(um[1]); } catch (e) {} }
+      if (href.startsWith('//')) href = 'https:' + href;
+      if (!/^https?:\/\//i.test(href) || /duckduckgo\.com/i.test(href)) return;
+      const key = normSearchUrl(href);
+      if (seen.has(key)) return;
+      const title = (a.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!title) return;
+      seen.add(key);
+      const snEl = node.querySelector('.result__snippet, .result__extras__url');
+      const snippet = snEl ? (snEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 480) : '';
+      out.push({ title, url: href, snippet });
+    });
+    return out;
+  } catch (e) {
+    return [];
+  }
+}
+
+async function wikiSearch(q, langOverride, limit) {
+  const lang = langOverride || (/[а-яё]/i.test(q) ? 'ru' : 'en');
+  const srlimit = Math.min(Math.max(Number(limit) || 8, 1), 15);
+  try {
+    const r = await fetch('https://' + lang + '.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(q) + '&format=json&origin=*&srlimit=' + srlimit);
     const j = await r.json();
-    return ((j.query && j.query.search) || []).map(s => ({ title: s.title + ', Википедия', url: 'https://' + lang + '.wikipedia.org/wiki/' + encodeURIComponent(s.title.replace(/ /g, '_')), snippet: s.snippet.replace(/<[^>]+>/g, '') }));
+    return ((j.query && j.query.search) || []).map(s => ({
+      title: s.title + (lang === 'ru' ? ' — Википедия' : ' — Wikipedia'),
+      url: 'https://' + lang + '.wikipedia.org/wiki/' + encodeURIComponent(s.title.replace(/ /g, '_')),
+      snippet: String(s.snippet || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+    }));
   } catch (e) { return []; }
 }
-async function webSearch(q) {
-  q = String(q || '').trim();
-  if (!q) return { results: [], text: 'Пустой запрос' };
+
+async function webSearch(q, opts) {
+  opts = opts || {};
+  const maxN = Math.min(Math.max(parseInt(opts.max_results, 10) || 12, 1), 20);
+  const site = String(opts.site || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  let query = String(q || '').trim();
+  if (!query) return packResults('', []);
+  if (site && !/\bsite:/i.test(query)) query = 'site:' + site + ' ' + query;
+
+  let items = [];
   if (settings.jina) {
     try {
-      const r = await fetch('https://s.jina.ai/' + encodeURIComponent(q), { headers: { Authorization: 'Bearer ' + settings.jina, Accept: 'application/json', 'X-Respond-With': 'no-content' } });
+      const r = await fetch('https://s.jina.ai/' + encodeURIComponent(query), {
+        headers: { Authorization: 'Bearer ' + settings.jina, Accept: 'application/json', 'X-Respond-With': 'no-content' }
+      });
       if (r.ok) {
         const j = await r.json();
-        const items = (j.data || []).slice(0, 8).map(d => ({ title: d.title || hostOf(d.url), url: d.url, snippet: d.description || String(d.content || '').slice(0, 400) }));
-        if (items.length) return packResults(q, items);
+        const jinaItems = (j.data || []).map(d => ({
+          title: d.title || hostOf(d.url),
+          url: d.url,
+          snippet: d.description || String(d.content || '').slice(0, 480)
+        }));
+        items = mergeSearchItems(items, jinaItems, maxN);
       }
     } catch (e) {}
   }
-  try {
-    const r = await fetch('https://r.jina.ai/https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q));
-    if (r.ok) { const items = parseDDG(await r.text()); if (items.length) return packResults(q, items); }
-  } catch (e) {}
-  const w = await wikiSearch(q);
-  if (w.length) return packResults(q, w);
-  return { results: [], text: 'Ничего не найдено по запросу: ' + q };
+
+  if (items.length < maxN) {
+    try {
+      const r = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query), {
+        headers: { Accept: 'text/html' }
+      });
+      if (r.ok) {
+        const ddgItems = parseDDGHtml(await r.text(), maxN);
+        items = mergeSearchItems(items, ddgItems, maxN);
+      }
+    } catch (e) {}
+  }
+
+  if (items.length < Math.min(6, maxN)) {
+    try {
+      const r = await fetch('https://r.jina.ai/https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query));
+      if (r.ok) {
+        const mdItems = parseDDG(await r.text(), maxN);
+        items = mergeSearchItems(items, mdItems, maxN);
+      }
+    } catch (e) {}
+  }
+
+  if (!site && items.length < Math.min(8, maxN)) {
+    const primaryLang = /[а-яё]/i.test(query) ? 'ru' : 'en';
+    const w1 = await wikiSearch(query, primaryLang, Math.min(8, maxN - items.length));
+    items = mergeSearchItems(items, w1, maxN);
+    if (items.length === 0) {
+      const w2 = await wikiSearch(query, primaryLang === 'ru' ? 'en' : 'ru', 8);
+      items = mergeSearchItems(items, w2, maxN);
+    }
+  }
+
+  return packResults(query, items);
 }
-async function openUrl(url) {
-  if (!/^https?:\/\//i.test(url)) throw new Error('некорректный URL');
-  const r = await fetch('https://r.jina.ai/' + url, { headers: settings.jina ? { Authorization: 'Bearer ' + settings.jina } : {} });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const t = await r.text();
-  return t.slice(0, 15000) + (t.length > 15000 ? '\n[обрезано]' : '');
+
+function detectCharset(bytes, contentType) {
+  const norm = cs => {
+    const s = String(cs || '').trim().toLowerCase().replace(/^["']|["']$/g, '');
+    if (!s) return '';
+    if (s === 'cp1251' || s === 'win1251' || s === 'win-1251') return 'windows-1251';
+    if (s === 'utf8') return 'utf-8';
+    return s;
+  };
+  const hm = String(contentType || '').match(/charset\s*=\s*([^;\s]+)/i);
+  if (hm) { const c = norm(hm[1]); if (c) return c; }
+  const headLen = Math.min(bytes.length, 4096);
+  let head = '';
+  for (let i = 0; i < headLen; i++) head += bytes[i] < 128 ? String.fromCharCode(bytes[i]) : ' ';
+  const m1 = head.match(/<meta[^>]+charset\s*=\s*["']?([a-z0-9_-]+)/i);
+  if (m1) { const c = norm(m1[1]); if (c) return c; }
+  const m2 = head.match(/charset\s*=\s*["']?([a-z0-9_-]+)/i);
+  if (m2) { const c = norm(m2[1]); if (c) return c; }
+  return 'utf-8';
+}
+
+function decodeHtmlBytes(buf, contentType) {
+  const bytes = new Uint8Array(buf);
+  const cs = detectCharset(bytes, contentType);
+  try {
+    return new TextDecoder(cs, { fatal: false }).decode(bytes);
+  } catch (e) {
+    return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  }
+}
+
+function htmlToCleanText(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const title = (doc.title || '').replace(/\s+/g, ' ').trim();
+  doc.querySelectorAll('script, style, noscript, svg, canvas, iframe, template, form, button, select, option, textarea, head').forEach(el => el.remove());
+
+  const body = doc.body || doc.documentElement;
+  if (!body) return { title, text: '' };
+
+  const bodyLen = (body.textContent || '').replace(/\s+/g, '').length;
+  let root = body;
+  const candidate = doc.querySelector('article, main, [role="main"]');
+  if (candidate && bodyLen > 0) {
+    const cLen = (candidate.textContent || '').replace(/\s+/g, '').length;
+    if (cLen >= 250 && cLen >= bodyLen * 0.35) root = candidate;
+  }
+
+  const BLOCK_TAGS = new Set(['P', 'DIV', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'MAIN', 'ASIDE', 'NAV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'TABLE', 'FIGURE', 'FIGCAPTION', 'FIELDSET', 'ADDRESS', 'DETAILS', 'SUMMARY']);
+  const LINE_TAGS = new Set(['TR', 'DT', 'DD']);
+  const parts = [];
+
+  function pushBreak(kind) {
+    if (!parts.length) return;
+    const prev = parts[parts.length - 1];
+    if (kind === 'para') {
+      if (!prev.endsWith('\n\n')) parts.push(prev.endsWith('\n') ? '\n' : '\n\n');
+    } else if (kind === 'line') {
+      if (!prev.endsWith('\n')) parts.push('\n');
+    }
+  }
+
+  function walk(node, inPre) {
+    if (!node) return;
+    if (node.nodeType === 3) {
+      let val = node.nodeValue || '';
+      if (!inPre) {
+        val = val.replace(/\u00a0/g, ' ').replace(/[ \t\r\n\f\v]+/g, ' ');
+        if (!val.trim()) {
+          if (parts.length && !/\s$/.test(parts[parts.length - 1])) parts.push(' ');
+          return;
+        }
+      }
+      parts.push(val);
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = node.tagName.toUpperCase();
+    if (tag === 'BR') { parts.push('\n'); return; }
+    if (tag === 'HR') { pushBreak('para'); parts.push('---\n\n'); return; }
+    if (tag === 'PRE') {
+      pushBreak('para');
+      for (let c = node.firstChild; c; c = c.nextSibling) walk(c, true);
+      pushBreak('para');
+      return;
+    }
+    if (tag === 'SPAN') {
+      const cls = (node.getAttribute('class') || '').trim().toLowerCase();
+      if (cls === 'p' || cls === 'pz' || cls === 'ep') pushBreak('para');
+    }
+    if (tag === 'LI') {
+      pushBreak('line');
+      parts.push('- ');
+      for (let c = node.firstChild; c; c = c.nextSibling) walk(c, inPre);
+      pushBreak('line');
+      return;
+    }
+    if (tag === 'TD' || tag === 'TH') {
+      for (let c = node.firstChild; c; c = c.nextSibling) walk(c, inPre);
+      parts.push('\t');
+      return;
+    }
+    const isBlock = BLOCK_TAGS.has(tag);
+    const isLine = LINE_TAGS.has(tag);
+    if (isBlock) pushBreak('para');
+    else if (isLine) pushBreak('line');
+    for (let c = node.firstChild; c; c = c.nextSibling) walk(c, inPre);
+    if (isBlock) pushBreak('para');
+    else if (isLine) pushBreak('line');
+  }
+
+  walk(root, false);
+
+  const lines = parts.join('').replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/[ \t]+$/g, '').replace(/^[ \t]{2,}/g, ''));
+  const text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return { title, text };
+}
+
+function cleanReaderText(raw) {
+  let s = String(raw || '').replace(/\r\n?/g, '\n');
+  let title = '';
+  const tm = s.match(/^Title:\s*(.+)$/m);
+  if (tm) title = tm[1].trim();
+  const mm = s.match(/\nMarkdown Content:\s*\n/);
+  if (mm) s = s.slice(mm.index + mm[0].length);
+  else {
+    s = s.replace(/^(?:Title|URL Source|Published Time|Final URL):[^\n]*\n+/gm, '');
+  }
+  s = s.replace(/\n{3,}/g, '\n\n').trim();
+  return { title, text: s };
+}
+
+function putPageCache(key, entry) {
+  if (pageCache.has(key)) pageCache.delete(key);
+  pageCache.set(key, entry);
+  while (pageCache.size > PAGE_CACHE_LIMIT) {
+    const oldest = pageCache.keys().next().value;
+    pageCache.delete(oldest);
+  }
+}
+
+async function fetchFullPage(url) {
+  const key = normSearchUrl(url);
+  if (pageCache.has(key)) return pageCache.get(key);
+
+  let best = null;
+  try {
+    const r = await fetch(url, { headers: { Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8' } });
+    if (r.ok) {
+      const ct = (r.headers.get('content-type') || '').toLowerCase();
+      const buf = await r.arrayBuffer();
+      if (ct.includes('text/plain') || ct.includes('text/markdown') || ct.includes('application/json')) {
+        const text = decodeHtmlBytes(buf, ct).replace(/\r\n?/g, '\n').trim();
+        if (text.length > 0) best = { url: key, title: hostOf(key), text, source: 'direct', fetchedAt: Date.now() };
+      } else {
+        const html = decodeHtmlBytes(buf, ct);
+        const parsed = htmlToCleanText(html);
+        const looksBlocked = /just a moment\.\.\.|checking your browser|enable javascript and cookies|cf-browser-verification/i.test(parsed.title + ' ' + parsed.text.slice(0, 400));
+        if (!looksBlocked && (parsed.text.length >= 250 || (parsed.text.length > 0 && html.length < 4000))) {
+          best = { url: key, title: parsed.title || hostOf(key), text: parsed.text, source: 'direct', fetchedAt: Date.now() };
+        }
+      }
+    }
+  } catch (e) {}
+
+  if (!best) {
+    const hdrs = { Accept: 'text/plain' };
+    if (settings.jina) hdrs.Authorization = 'Bearer ' + settings.jina;
+    const r = await fetch('https://r.jina.ai/' + url, { headers: hdrs });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const cleaned = cleanReaderText(await r.text());
+    best = { url: key, title: cleaned.title || hostOf(key), text: cleaned.text, source: 'reader', fetchedAt: Date.now() };
+  }
+
+  putPageCache(key, best);
+  return best;
+}
+
+async function openUrl(url, offset, limit) {
+  if (!/^https?:\/\//i.test(String(url || ''))) throw new Error('некорректный URL');
+  const safeOffset = Math.max(0, parseInt(offset, 10) || 0);
+  const safeLimit = Math.min(MAX_OPEN_LIMIT, Math.max(1000, parseInt(limit, 10) || DEFAULT_OPEN_LIMIT));
+  const entry = await fetchFullPage(url);
+  const fullText = entry.text || '';
+  const total = fullText.length;
+  const start = Math.min(safeOffset, total);
+  const slice = fullText.slice(start, start + safeLimit);
+  const hasMore = (start + slice.length) < total;
+  const meta = {
+    url: entry.url,
+    title: entry.title || hostOf(url),
+    total_length: total,
+    offset: start,
+    returned_length: slice.length,
+    has_more: hasMore,
+    next_offset: hasMore ? start + slice.length : null,
+    content: slice
+  };
+  return { meta, text: JSON.stringify(meta) };
 }
 function addSource(ai, s) { if (s && s.url && !ai.sources.some(x => x.url === s.url)) ai.sources.push({ title: s.title, url: s.url }); }
 
@@ -1578,12 +2017,33 @@ function askApproval(el, aiId, srv, tool, args, signal) {
   });
 }
 
-async function runTool(tc, ai, live, canOpen, el, signal) {
+async function runTool(tc, ai, live, canOpen, el, signal, discoveredUrls) {
   let args = {}; try { args = JSON.parse(tc.function.arguments || '{}') || {}; } catch (e) {}
   const name = tc.function.name;
   const m = mcpMap[name];
+  const isBrowser = name.startsWith('browser_') && hasBrowser();
+  const browserLabels = {
+    browser_open: 'Браузер',
+    browser_scroll: 'Прокрутка',
+    browser_read: 'Чтение страницы',
+    browser_click: 'Клик',
+    browser_type: 'Ввод',
+    browser_back: 'Назад',
+    browser_download: 'Скачивание'
+  };
   let q0 = ''; try { q0 = JSON.stringify(args); } catch (e) {}
   const act = m ? { type: 'mcp', label: m.srv.name + '.' + m.tool, q: q0.slice(0, 160), done: false }
+    : isBrowser ? {
+      type: 'browser',
+      label: browserLabels[name] || 'Браузер',
+      q: name === 'browser_open' || name === 'browser_download' ? hostOf(args.url || '')
+        : name === 'browser_scroll' ? (args.to_bottom ? 'в самый низ' : args.to_top ? 'вверх' : (args.direction === 'up' ? 'вверх' : 'вниз'))
+        : name === 'browser_click' ? String(args.text || (args.ref ? '#' + args.ref : args.selector || ''))
+        : name === 'browser_type' ? String(args.text || '').slice(0, 60)
+        : name === 'browser_read' ? (args.mode === 'interactive' ? 'ссылки и кнопки' : 'offset ' + (args.offset || 0))
+        : '',
+      done: false
+    }
     : name === 'open_url' ? { type: 'open', label: 'Чтение', q: hostOf(args.url || ''), done: false }
     : { type: 'search', label: 'Поиск', q: String(args.query || ''), done: false };
   ai.activity.push(act); live();
@@ -1602,13 +2062,52 @@ async function runTool(tc, ai, live, canOpen, el, signal) {
       out = mcpText(r) || '(пустой результат)';
       act.failed = !!(r && r.isError);
       act.info = act.failed ? 'инструмент вернул ошибку' : 'результат: ' + num(out.length) + ' симв.';
+    } else if (isBrowser) {
+      const action = name.slice('browser_'.length);
+      if (action === 'open' && !canOpen(args.url)) {
+        throw new Error('эту ссылку открыть нельзя: её нет в результатах поиска, сообщениях пользователя или открытых страницах');
+      }
+      const data = await window.BaseBrowser.exec(action, args, signal);
+      if (data && data.url && /^https?:\/\//i.test(data.url)) {
+        addSource(ai, { title: data.title || hostOf(data.url), url: data.url });
+        if (discoveredUrls) discoveredUrls.add(normSearchUrl(data.url));
+      }
+      if (data && Array.isArray(data.elements) && discoveredUrls) {
+        data.elements.forEach(item => { if (item && item.href && /^https?:\/\//i.test(item.href)) discoveredUrls.add(normSearchUrl(item.href)); });
+      }
+      if (action === 'download') {
+        act.failed = !data.ok;
+        act.info = data.ok ? ('скачано: ' + (data.saved_as || data.filename || 'файл') + (data.size_bytes ? ' · ' + fmtSize(data.size_bytes) : '')) : (data.message || 'ошибка');
+      } else if (action === 'read' && data.total_length !== undefined) {
+        const endPos = (data.offset || 0) + (data.returned_length || 0);
+        act.info = 'прочитано: ' + num(data.offset || 0) + '–' + num(endPos) + ' из ' + num(data.total_length) + (data.has_more ? '…' : '');
+      } else if (action === 'read' && Array.isArray(data.elements)) {
+        act.info = 'элементов: ' + data.elements.length;
+      } else if (action === 'scroll') {
+        act.info = 'позиция: ' + num(data.scroll_y || 0) + ' / ' + num(data.scroll_height || 0) + (data.at_bottom ? ' (конец)' : '');
+      } else if (action === 'click') {
+        act.info = (data.navigated ? 'переход: ' : 'клик: ') + (data.title || data.clicked || 'ok');
+      } else if (action === 'open') {
+        act.info = (data.title || hostOf(data.url || '')) + ' · ' + num(data.scroll_height || 0) + 'px';
+      } else {
+        act.info = data.title || 'готово';
+      }
+      if (data && data.last_download && data.last_download.message) {
+        act.info += ' · ' + data.last_download.message;
+      }
+      out = JSON.stringify(data);
     } else if (name === 'web_search') {
-      const res = await webSearch(args.query); res.results.forEach(r => addSource(ai, r)); out = res.text;
+      const res = await webSearch(args.query, { max_results: args.max_results, site: args.site });
+      res.results.forEach(r => { addSource(ai, r); if (discoveredUrls) discoveredUrls.add(normSearchUrl(r.url)); });
+      out = res.text;
       act.info = res.results.length ? 'найдено: ' + res.results.length : 'ничего не найдено';
     } else if (name === 'open_url') {
       if (!canOpen(args.url)) throw new Error('эту ссылку открыть нельзя: её нет в результатах поиска или сообщениях пользователя');
-      out = await openUrl(args.url || ''); addSource(ai, { title: hostOf(args.url), url: args.url });
-      act.info = 'прочитано: ' + num(out.length) + ' симв.';
+      const res = await openUrl(args.url || '', args.offset, args.limit);
+      addSource(ai, { title: res.meta.title || hostOf(args.url), url: args.url });
+      out = res.text;
+      const endPos = res.meta.offset + res.meta.returned_length;
+      act.info = 'прочитано: ' + num(res.meta.offset) + '–' + num(endPos) + ' из ' + num(res.meta.total_length) + (res.meta.has_more ? '…' : '');
     } else { out = 'Неизвестный инструмент: ' + name; act.failed = true; act.info = 'неизвестный инструмент'; }
     act.done = true; live(); return out;
   } catch (e) {
@@ -1621,26 +2120,26 @@ async function injectSearch(userMsg, ai, apiMsgs, live) {
   const q = String((userMsg && userMsg.content) || '').slice(0, 300).trim(); if (!q) return;
   const act = { type: 'search', label: 'Поиск', q, done: false }; ai.activity.push(act); live();
   try {
-    const res = await webSearch(q); res.results.forEach(r => addSource(ai, r));
+    const res = await webSearch(q, { max_results: 12 }); res.results.forEach(r => addSource(ai, r));
     act.info = res.results.length ? 'найдено: ' + res.results.length : 'ничего не найдено';
     const last = apiMsgs[apiMsgs.length - 1];
-    const ctx = '\n\n[Результаты веб-поиска. Используй их для ответа и указывай источники ссылками]\n' + res.text;
+    const ctx = '\n\n[web_search]\n' + res.text;
     if (typeof last.content === 'string') last.content += ctx; else last.content[0].text += ctx;
   } catch (e) { act.failed = true; }
   act.done = true; live();
 }
 
 function systemPrompt(toolsMode, hasMcp) {
-  const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
   const parts = [
-    'Ты внимательный и дружелюбный ассистент. Сегодня ' + date + '. Отвечай на языке пользователя, используй Markdown, когда он помогает.',
-    'СОЗДАНИЕ ФАЙЛОВ. Если пользователь просит создать файл (документ, код, таблицу, конфиг, страницу и т.п.) или файл явно будет полезен, выведи его в блоке кода, где вместо языка указано file:имя_файла.расширение. Пример:\n```file:plan.md\n# План\n- пункт\n```\nКаждый такой блок становится файлом, который пользователь скачает одной кнопкой. Никогда не пиши фейковые ссылки для скачивания (типа [скачать](file.html) или sandbox:/...). Пиши полное содержимое без сокращений и заглушек. Подбирай правильное расширение (.md, .txt, .csv, .json, .html, .svg, .py, .js и т.д.). Обычные примеры кода оформляй обычными блоками кода.',
-    'Пользователь может прикреплять файлы: их содержимое приходит внутри тегов <file name="...">, изображения приходят как картинки.'
+    'Файлы выводи сразу блоком:\n```file:имя.расширение\nсодержимое\n```\nКаждый такой блок автоматически создаёт карточку с кнопкой «Скачать». Не пиши фейковые ссылки для скачивания.',
+    'Входящие файлы передаются в <file name="...">.'
   ];
   if (settings.search) parts.push(toolsMode
-    ? 'ДОСТУП В ИНТЕРНЕТ. У тебя есть инструменты web_search и open_url. Используй их для свежей информации, новостей, фактов, цен и всего, в чём не уверен. В ответе указывай источники ссылками.'
-    : 'ДОСТУП В ИНТЕРНЕТ. К сообщению пользователя приложены результаты веб-поиска. Опирайся на них и указывай источники ссылками.');
-  if (hasMcp) parts.push('ВНЕШНИЕ ИНСТРУМЕНТЫ (MCP). Тебе доступны инструменты подключённых MCP-серверов, их имена начинаются с mcp_. Вызывай их, когда они помогают выполнить просьбу, и коротко сообщай, что сделал. Пользователь может запретить вызов, тогда не повторяй его.');
+    ? (hasBrowser()
+      ? 'Инструменты: web_search({query, max_results, site}), open_url({url, offset, limit}) для быстрого постраничного чтения (вызывай с next_offset пока has_more === true), а также своя среда браузера: browser_open, browser_scroll, browser_read(mode="text"|"interactive"), browser_click, browser_type, browser_back, browser_download (файлы до 40 МБ в Загрузки). Пользователь может смотреть браузер в реальном времени.'
+      : 'Инструменты: web_search({query, max_results, site}) и open_url({url, offset, limit}). Для длинных страниц вызывай open_url повторно с offset = next_offset, пока has_more === true.')
+    : 'К сообщению приложены результаты web_search.');
+  if (hasMcp) parts.push('Внешние инструменты начинаются с mcp_.');
   if (settings.system.trim()) parts.push(settings.system.trim());
   return parts.join('\n\n');
 }
@@ -1718,7 +2217,7 @@ async function streamChat(body, signal, onDelta) {
   while (true) {
     const { value, done } = await reader.read(); if (done) break;
     const chunk = dec.decode(value, { stream: true });
-    buf += chunk; if (!seen && raw.length < 4000000) raw += chunk;
+    buf += chunk; if (!seen && raw.length < 40000000) raw += chunk;
     let nl;
     while ((nl = buf.indexOf('\n')) >= 0) { onLine(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
   }
@@ -1769,13 +2268,19 @@ async function generate(chat) {
   const aiIdx = chat.messages.length - 1;
   const lastUser = chat.messages[aiIdx - 1];
   const norm = u => String(u || '').trim().replace(/[).,;!?]+$/, '').replace(/\/$/, '');
+  const discoveredUrls = new Set();
   const userUrls = chat.messages.filter(m => m.role === 'user').flatMap(m => String(m.content || '').match(/https?:\/\/[^\s<>"'`]+/g) || []).map(norm);
-  const canOpen = u => { const n = norm(u); return !!n && (userUrls.includes(n) || ai.sources.some(x => norm(x.url) === n)); };
+  const canOpen = u => {
+    const n = norm(u);
+    const sn = normSearchUrl(u);
+    return !!n && (userUrls.includes(n) || ai.sources.some(x => norm(x.url) === n) || discoveredUrls.has(sn));
+  };
   const noToolsNote = () => ai.activity.push({ type: 'note', label: 'MCP', q: '', info: 'эта модель не поддерживает инструменты', done: true, failed: true });
   try {
     if (mcpServers.some(s => s.on)) await ensureMcp(ai, live);
     const mcpList = mcpTools();
-    const toolList = (settings.search ? TOOLS : []).concat(mcpList);
+    const webTools = settings.search ? TOOLS.concat(hasBrowser() ? BROWSER_TOOLS : []) : [];
+    const toolList = webTools.concat(mcpList);
     let hasMcp = mcpList.length > 0;
     let useTools = toolList.length > 0 && !noTools[settings.model];
     if (!useTools && hasMcp) { noToolsNote(); hasMcp = false; }
@@ -1786,7 +2291,7 @@ async function generate(chat) {
     let sendEffort = !!settings.effort;
     let maxTok = Number(settings.maxTokens) || 0;
     let lastFinish = '';
-    for (let step = 0; step < 12; step++) {
+    for (let step = 0; step < 32; step++) {
       const body = { model: settings.model, messages: apiMsgs, stream: streamOk, temperature: +settings.temperature };
       if (sendEffort && settings.effort) body.reasoning_effort = settings.effort;
       if (maxTok > 0) body.max_tokens = maxTok;
@@ -1834,7 +2339,7 @@ async function generate(chat) {
         const calls = r.toolCalls.map(tc => ({ id: tc.id || ('call_' + uid()), type: 'function', function: { name: tc.function.name, arguments: tc.function.arguments || '{}' } }));
         apiMsgs.push({ role: 'assistant', content: r.content || null, tool_calls: calls });
         for (const tc of calls) {
-          const out = await runTool(tc, ai, live, canOpen, el, signal);
+          const out = await runTool(tc, ai, live, canOpen, el, signal, discoveredUrls);
           apiMsgs.push({ role: 'tool', tool_call_id: tc.id, content: out });
         }
         prefix = ai.content ? ai.content + '\n\n' : '';
@@ -2123,7 +2628,6 @@ document.querySelectorAll('#sMaxTokSeg button[data-mt]').forEach(b => {
 function closeTop() {
   if ($('#intro') && !$('#intro').hidden) { closeIntro(); return true; }
   if ($('#lightbox').classList.contains('open')) { $('#lightbox').classList.remove('open'); return true; }
-  if ($('#preview').classList.contains('open')) { closePreview(); return true; }
   if ($('#epop').classList.contains('open')) { closeEpop(); return true; }
   if ($('#mpop').classList.contains('open')) { closeMpop(); return true; }
   if (!$('#slash').hidden) { $('#slash').hidden = true; return true; }
@@ -2217,7 +2721,6 @@ $('#menuBtn').onclick = () => { $('#side').classList.add('open'); $('#sideScrim'
 $('#closeSideBtn').onclick = closeSide;
 $('#sideScrim').onclick = closeSide;
 $('#lightbox').onclick = () => $('#lightbox').classList.remove('open');
-$('#pvClose').onclick = closePreview;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && closeTop()) e.preventDefault(); });
 
 let dragDepth = 0;

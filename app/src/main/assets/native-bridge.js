@@ -4,7 +4,9 @@
 
   var origFetch = window.fetch ? window.fetch.bind(window) : null;
   var reqSeq = 0;
+  var browserSeq = 0;
   var pendingReqs = Object.create(null);
+  var pendingBrowser = Object.create(null);
   var blobStore = new Map();
 
   function getBridge() {
@@ -81,6 +83,24 @@
     ) {
       if (typeof window.__baseCloudEvent === 'function') {
         try { window.__baseCloudEvent(msg); } catch (e) {}
+      }
+      return;
+    }
+    if (msg.type === 'browser_result') {
+      var bp = pendingBrowser[msg.id];
+      if (!bp) return;
+      delete pendingBrowser[msg.id];
+      clearTimeout(bp.timer);
+      if (bp.onAbort && bp.signal) {
+        try { bp.signal.removeEventListener('abort', bp.onAbort); } catch (e) {}
+      }
+      if (msg.ok) bp.resolve(msg.data || {});
+      else bp.reject(new Error(msg.error || 'Ошибка браузера'));
+      return;
+    }
+    if (msg.type === 'browser_state') {
+      if (typeof window.__baseBrowserState === 'function') {
+        try { window.__baseBrowserState(msg); } catch (e) {}
       }
       return;
     }
@@ -465,6 +485,52 @@
         filename: filename || 'file.txt',
         mimeType: mimeType || 'text/plain',
         content: String(content == null ? '' : content)
+      });
+    }
+  };
+
+  window.BaseBrowser = {
+    available: function () { return !!getBridge(); },
+    show: function () { return postCloud({ type: 'browser_show' }); },
+    hide: function () { return postCloud({ type: 'browser_hide' }); },
+    exec: function (action, params, signal) {
+      attachListener();
+      var bridge = getBridge();
+      if (!bridge) return Promise.reject(new Error('Браузер ИИ недоступен в этом режиме'));
+      if (signal && signal.aborted) return Promise.reject(makeAbortError());
+      return new Promise(function (resolve, reject) {
+        var id = 'b' + (++browserSeq);
+        var entry = { resolve: resolve, reject: reject, signal: signal, onAbort: null, timer: null };
+        entry.timer = setTimeout(function () {
+          if (!pendingBrowser[id]) return;
+          delete pendingBrowser[id];
+          if (entry.onAbort && signal) {
+            try { signal.removeEventListener('abort', entry.onAbort); } catch (e) {}
+          }
+          reject(new Error('Таймаут действия браузера'));
+        }, 48000);
+        if (signal) {
+          entry.onAbort = function () {
+            if (!pendingBrowser[id]) return;
+            delete pendingBrowser[id];
+            clearTimeout(entry.timer);
+            reject(makeAbortError());
+          };
+          signal.addEventListener('abort', entry.onAbort, { once: true });
+        }
+        pendingBrowser[id] = entry;
+        try {
+          bridge.postMessage(JSON.stringify({
+            type: 'browser_exec',
+            id: id,
+            action: String(action || ''),
+            params: params || {}
+          }));
+        } catch (e) {
+          delete pendingBrowser[id];
+          clearTimeout(entry.timer);
+          reject(new Error('Не удалось передать команду браузеру'));
+        }
       });
     }
   };

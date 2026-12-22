@@ -52,13 +52,15 @@ class MainActivity : ComponentActivity() {
     private const val DIRECT_FILES_NAME = "BaseNativeFiles"
     private const val LOCAL_STORE_NAME = "BaseLocalStore"
     private const val BACKUP_DIR_NAME = "base_backup"
-    private const val MAX_DIRECT_TEXT_CHARS = 20_000_000
+    private const val MAX_DIRECT_TEXT_BYTES = 40 * 1024 * 1024
+    private const val MAX_DIRECT_TEXT_CHARS = 40_000_000
   }
 
   private val mainHandler = Handler(Looper.getMainLooper())
   private lateinit var webView: WebView
   private lateinit var httpClient: NativeHttpClient
   private lateinit var cloudSync: CloudSyncController
+  private lateinit var aiBrowser: AiBrowserController
 
   @Volatile
   private var bridgeReplyProxy: JavaScriptReplyProxy? = null
@@ -68,6 +70,8 @@ class MainActivity : ComponentActivity() {
 
   private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
   private var pendingSaveFile: NativeFileHandler.PreparedFile? = null
+  private var pendingSaveTempFile: File? = null
+  private var pendingSaveTempName: String = "download.bin"
 
   private val filePickerLauncher =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -94,18 +98,29 @@ class MainActivity : ComponentActivity() {
 
   private val createDocumentLauncher =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-      val prepared = pendingSaveFile ?: return@registerForActivityResult
+      val prepared = pendingSaveFile
+      val tempFile = pendingSaveTempFile
+      val tempName = pendingSaveTempName
       pendingSaveFile = null
+      pendingSaveTempFile = null
+      if (prepared == null && tempFile == null) return@registerForActivityResult
 
       val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
       if (uri == null) {
+        tempFile?.delete()
         postDownloadResult(NativeFileHandler.FileActionResult(false, "сохранение отменено"))
         return@registerForActivityResult
       }
 
       lifecycleScope.launch {
         val saveRes = withContext(Dispatchers.IO) {
-          NativeFileHandler.writeBytesToUri(this@MainActivity, uri, prepared.filename, prepared.bytes)
+          if (prepared != null) {
+            NativeFileHandler.writeBytesToUri(this@MainActivity, uri, prepared.filename, prepared.bytes)
+          } else {
+            val r = NativeFileHandler.copyFileToUri(this@MainActivity, uri, tempName, tempFile!!)
+            tempFile.delete()
+            r
+          }
         }
         Toast.makeText(this@MainActivity, saveRes.message, Toast.LENGTH_SHORT).show()
         postDownloadResult(saveRes)
@@ -119,8 +134,8 @@ class MainActivity : ComponentActivity() {
     @JavascriptInterface
     fun saveText(filename: String?, content: String?, mimeType: String?): String {
       val safeContent = content ?: ""
-      if (safeContent.length > MAX_DIRECT_TEXT_CHARS) {
-        val err = NativeFileHandler.FileActionResult(false, "файл слишком большой")
+      if (safeContent.length > MAX_DIRECT_TEXT_BYTES) {
+        val err = NativeFileHandler.FileActionResult(false, "файл больше 40 МБ")
         mainHandler.post {
           Toast.makeText(this@MainActivity, err.message, Toast.LENGTH_SHORT).show()
           postDownloadResult(err)
@@ -135,6 +150,17 @@ class MainActivity : ComponentActivity() {
         mimeType,
         safeContent
       )
+      if (prepared.bytes.size > MAX_DIRECT_TEXT_BYTES) {
+        val err = NativeFileHandler.FileActionResult(false, "файл больше 40 МБ")
+        mainHandler.post {
+          Toast.makeText(this@MainActivity, err.message, Toast.LENGTH_SHORT).show()
+          postDownloadResult(err)
+        }
+        return JSONObject().apply {
+          put("ok", false)
+          put("message", err.message)
+        }.toString()
+      }
       mainHandler.post {
         val curUrl = webView.url
         if (curUrl == null || curUrl.startsWith(APP_ORIGIN)) {
@@ -260,6 +286,33 @@ class MainActivity : ComponentActivity() {
 
     configureWebView(webView)
     root.addView(webView)
+    aiBrowser = AiBrowserController(
+      context = this,
+      root = root,
+      mainView = webView,
+      scope = lifecycleScope,
+      emitEvent = sendBridgeEvent,
+      onNeedsSaveFile = { filename, mimeType, tempFile ->
+        if (pendingSaveFile == null && pendingSaveTempFile == null) {
+          pendingSaveTempFile = tempFile
+          pendingSaveTempName = filename
+          val createIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mimeType
+            putExtra(Intent.EXTRA_TITLE, filename)
+          }
+          try {
+            createDocumentLauncher.launch(createIntent)
+          } catch (_: Exception) {
+            tempFile.delete()
+            pendingSaveTempFile = null
+            Toast.makeText(this@MainActivity, R.string.download_error, Toast.LENGTH_SHORT).show()
+          }
+        } else {
+          tempFile.delete()
+        }
+      }
+    )
     setContentView(root)
     cloudSync.start()
 
@@ -281,6 +334,10 @@ class MainActivity : ComponentActivity() {
       this,
       object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
+          if (::aiBrowser.isInitialized && aiBrowser.isVisible()) {
+            aiBrowser.hide()
+            return
+          }
           webView.evaluateJavascript(
             "(typeof window.baseBack==='function')?Boolean(window.baseBack()):false"
           ) { result ->
@@ -495,9 +552,12 @@ class MainActivity : ComponentActivity() {
           pendingSaveFile = null
         }
       }
-      val fallback = NativeFileHandler.shareViaCacheFile(this@MainActivity, prepared)
-      Toast.makeText(this@MainActivity, fallback.message, Toast.LENGTH_SHORT).show()
-      postDownloadResult(fallback)
+      val failMsg = result.message.takeIf { it.isNotBlank() }?.let {
+        "${getString(R.string.download_error)}: $it"
+      } ?: getString(R.string.download_error)
+      val err = NativeFileHandler.FileActionResult(false, failMsg)
+      Toast.makeText(this@MainActivity, err.message, Toast.LENGTH_SHORT).show()
+      postDownloadResult(err)
     }
   }
 
@@ -547,6 +607,20 @@ class MainActivity : ComponentActivity() {
         if (chatId.isNotEmpty()) cloudSync.deleteChat(chatId)
       }
       "cloud_clear_chats" -> cloudSync.clearAllChats()
+      "browser_exec" -> {
+        val reqId = json.optString("id", "")
+        val action = json.optString("action", "")
+        val params = json.optJSONObject("params") ?: JSONObject()
+        if (::aiBrowser.isInitialized) {
+          aiBrowser.handleAction(reqId, action, params)
+        }
+      }
+      "browser_show" -> {
+        if (::aiBrowser.isInitialized) aiBrowser.show()
+      }
+      "browser_hide" -> {
+        if (::aiBrowser.isInitialized) aiBrowser.hide()
+      }
     }
   }
 
@@ -587,8 +661,11 @@ class MainActivity : ComponentActivity() {
     pendingFileCallback?.onReceiveValue(null)
     pendingFileCallback = null
     pendingSaveFile = null
+    pendingSaveTempFile?.delete()
+    pendingSaveTempFile = null
     httpClient.cancelAll()
     cloudSync.stop()
+    if (::aiBrowser.isInitialized) aiBrowser.destroy()
     webView.stopLoading()
     webView.destroy()
     super.onDestroy()
