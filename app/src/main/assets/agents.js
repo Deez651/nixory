@@ -79,14 +79,14 @@
           effort: ['low', 'medium', 'high'].includes(a.effort) ? a.effort : '',
           color: a.color || AGENT_COLORS[i % AGENT_COLORS.length]
         })),
-        maxMsgs: [0, 6, 12, 24, 40].includes(Number(saved.maxMsgs)) ? Number(saved.maxMsgs) : 12,
+        maxMsgs: [0, 6, 12, 24, 40, 60].includes(Number(saved.maxMsgs)) ? Number(saved.maxMsgs) : 24,
         useTools: saved.useTools !== false,
         task: String(saved.task || '')
       };
     }
     return {
       agents: defaultAgents(),
-      maxMsgs: 12,
+      maxMsgs: 24,
       useTools: true,
       task: ''
     };
@@ -514,11 +514,11 @@
     const style = document.createElement('style');
     style.id = 'agentsRoomStyle';
     style.textContent = `
-      .agents-pill{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 11px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid var(--line);color:var(--fg);font-size:12px;white-space:nowrap;flex-shrink:0}
-      .agents-pill .ico{color:var(--acc);width:15px;height:15px;flex-shrink:0}
+      .agents-pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;min-height:42px;padding:0 12px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);color:var(--fg);font-size:12.5px;white-space:nowrap;flex-shrink:0}
+      .agents-pill .ico{color:var(--acc);width:19px;height:19px;flex-shrink:0}
       .agents-pill:hover,.agents-pill:active{border-color:var(--acc);background:var(--bg3)}
       .agents-pill.live{border-color:var(--acc);background:var(--acc-soft);color:var(--acc)}
-      @media(max-width:640px){.agents-pill .alb{display:none}.agents-pill{width:36px;height:36px;padding:0;justify-content:center}}
+      @media(max-width:640px){.agents-pill .alb{display:none}.agents-pill{width:42px;height:42px;padding:0;justify-content:center}}
 
       details.sa-prev{margin:4px 0 6px 12px;font-size:11.5px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
       details.sa-prev summary{cursor:pointer;padding:6px 10px;color:var(--dim);list-style:none;display:flex;align-items:center;gap:6px;min-height:32px}
@@ -644,7 +644,7 @@
     wrap.className = 'ar-overlay';
     wrap.innerHTML = `
       <header class="ar-head">
-        <span class="ar-title"><span class="acc">✻</span> Агенты</span>
+        <span class="ar-title">Агенты</span>
         <span class="ar-status idle" id="arStatus">Готово</span>
         <div class="ar-hright">
           <button class="ar-hbtn" id="arCopyAll" type="button" title="Копировать всё" hidden>${ic('copy')}</button>
@@ -660,10 +660,10 @@
           <button class="btn-ghost" id="arAddAgent" type="button">${ic('plus')} Агент</button>
           <label class="ar-opt">Лимит:
             <select id="arMaxMsgs">
-              <option value="6">6 сообщ.</option>
               <option value="12">12 сообщ.</option>
               <option value="24">24 сообщ.</option>
               <option value="40">40 сообщ.</option>
+              <option value="60">60 сообщ.</option>
               <option value="0">Без лимита</option>
             </select>
           </label>
@@ -849,7 +849,7 @@
     strip.hidden = false;
     strip.innerHTML = states.map(s => {
       const cls = s.state === 'busy' ? 'busy' : s.state === 'done' ? 'done' : '';
-      const label = s.state === 'busy' ? 'пишет…' : s.state === 'wait' ? 'слушает' : s.state === 'err' ? 'ошибка' : 'готов';
+      const label = s.note ? s.note : (s.state === 'busy' ? 'пишет…' : s.state === 'wait' ? 'слушает' : s.state === 'err' ? 'ошибка' : 'готов');
       return '<span class="ar-chip ' + cls + '"><span class="ar-dot" style="background:' + esc(s.color) + '"></span>' + esc(s.name) + ' · ' + label + '</span>';
     }).join('');
   }
@@ -1035,15 +1035,36 @@
     note('результат добавлен в чат');
   }
 
-  function buildPromptForAgent(myName, myId, rosterNames) {
-    const recent = roomLog.slice(-28).map(m => {
-      if (m.kind === 'user') return '[Цель пользователя]:\n' + m.content;
-      if (m.kind === 'comment') return '[СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ]:\n' + m.content;
+  function buildPromptForAgent(myName, myId, rosterNames, agentStates) {
+    const startIdx = Math.max(0, roomLog.length - 28);
+    const recent = roomLog.slice(startIdx).map((m, i) => {
+      const n = startIdx + i + 1;
+      if (m.kind === 'user') return '#' + n + ' [Цель пользователя]:\n' + m.content;
+      if (m.kind === 'comment') return '#' + n + ' [СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ]:\n' + m.content;
       const who = m.agentId === myId ? (myName + ' (это ты)') : (m.role + (m.model && m.model !== m.role ? ' (' + m.model + ')' : ''));
-      const status = m.streaming ? ' [пишет сейчас]' : '';
-      return '[' + who + status + ']:\n' + (m.content || '(думает…)');
+      const status = m.streaming ? ' [ещё печатает — не опирайся на недописанное]' : '';
+      return '#' + n + ' [' + who + status + ']:\n' + (m.content || '(только начал отвечать)');
     }).join('\n\n');
-    return 'Участники комнаты: ' + rosterNames + '\n\nОбщий живой чат:\n' + recent + '\n\nОтвечай от своего имени («' + myName + '»). Реагируй на цели пользователя и слова других моделей: спорь по делу, поправляй ошибки, развивай идеи или выполняй часть задачи. Если всё уже полностью решено и тебе нечего добавить к словам остальных — ответь строго одним словом: [ГОТОВО]';
+
+    const spoke = agentStates ? agentStates.filter(s => s.hasSpoken && !s.passed).map(s => s.name) : [];
+    const silent = agentStates ? agentStates.filter(s => !s.hasSpoken && s.id !== myId).map(s => s.name) : [];
+    const metaLines = [
+      'Участники комнаты: ' + rosterNames,
+      spoke.length ? ('Уже высказались: ' + spoke.join(', ')) : 'Ты отвечаешь одним из первых.',
+      silent.length ? ('Ещё не высказывались: ' + silent.join(', ')) : 'Все участники уже высказались хотя бы раз.'
+    ].join('\n');
+
+    return metaLines
+      + '\n\nОбщий чат:\n' + recent
+      + '\n\nТвоя задача как «' + myName + '»:\n'
+      + '1. Внимательно прочитай уже готовые сообщения выше (особенно цель и комментарии пользователя).\n'
+      + '2. НЕ повторяй заново то, что уже сказали другие модели. Ссылайся на номера сообщений (#2, #3), поправляй ошибки, дополняй пробелы, аргументированно спорь или бери следующую часть работы.\n'
+      + '3. Если по задаче всё полностью решено и тебе нечего существенного добавить — ответь строго одним словом: [ГОТОВО]';
+  }
+
+  function isRetryableError(err) {
+    const msg = String((err && err.message) || err || '').toLowerCase();
+    return /\b(429|502|503|504)\b|rate.?limit|too many|quota|overloaded|temporarily|timeout|таймаут|network|сети|failed to fetch/.test(msg);
   }
 
   async function startRoom() {
@@ -1113,17 +1134,24 @@
     };
 
     const rosterNames = activeAgents.map(a => a.name + (a.role && a.model !== a.role ? ' (' + a.model + ')' : '')).join(', ');
-    const maxMsgs = Number(roomCfg.maxMsgs) || 0;
+    const rawMax = Number(roomCfg.maxMsgs) || 0;
+    const maxMsgs = rawMax > 0 ? Math.max(rawMax, activeAgents.length) : 0;
+    const MAX_CONCURRENT = Math.min(2, activeAgents.length);
+    const MAX_RETRIES = 2;
+    let activeRequests = 0;
     let totalAgentMsgs = 0;
+    let userCommentSeq = userEntry.seq;
 
     const agentStates = activeAgents.map(a => ({
       id: a.id,
       name: a.name,
       color: a.color,
       state: 'wait',
+      note: '',
       lastReadSeq: userEntry.seq - 1,
       turns: 0,
-      hasSpoken: false
+      hasSpoken: false,
+      passed: false
     }));
 
     const refreshStatus = () => {
@@ -1132,41 +1160,41 @@
       const limitLbl = maxMsgs > 0 ? (totalAgentMsgs + '/' + maxMsgs) : String(totalAgentMsgs);
       setRoomStatus(busyCount + '/' + activeAgents.length + ' · ' + limitLbl, true);
     };
+
+    const acquireSlot = async (st) => {
+      while (!signal.aborted && activeRequests >= MAX_CONCURRENT) {
+        st.state = 'wait';
+        refreshStatus();
+        await waitForRoomChange(550, signal);
+      }
+      if (signal.aborted) return false;
+      activeRequests += 1;
+      return true;
+    };
+
+    const releaseSlot = () => {
+      activeRequests = Math.max(0, activeRequests - 1);
+      notifyRoomChange();
+    };
+
     refreshStatus();
 
-    const runWorker = async (ag, st, idx) => {
-      // Tiny stagger only to keep initial API burst smooth; all run simultaneously
-      if (idx > 0) await waitForRoomChange(idx * 260, signal);
+    const executeTurn = async (ag, st) => {
+      const slotOk = await acquireSlot(st);
+      if (!slotOk) return 'abort';
 
-      while (!signal.aborted) {
-        if (maxMsgs > 0 && totalAgentMsgs >= maxMsgs) {
-          st.state = 'done';
-          refreshStatus();
-          return;
+      try {
+        // Reserve room for every agent that hasn't spoken yet
+        const silentOthers = agentStates.filter(o => o.id !== ag.id && !o.hasSpoken && o.state !== 'err').length;
+        if (st.hasSpoken && maxMsgs > 0 && (totalAgentMsgs + silentOthers) >= maxMsgs) {
+          return 'limit';
         }
 
-        // Check for unseen messages from the user or other models
-        const hasNewForMe = roomLog.some(m =>
-          (m.seq || 0) > st.lastReadSeq && m.agentId !== ag.id && !m.error
-        );
-
-        if (!hasNewForMe && st.hasSpoken) {
-          const othersBusy = agentStates.some(o => o.id !== ag.id && o.state === 'busy');
-          if (!othersBusy) {
-            st.state = 'done';
-            refreshStatus();
-            return;
-          }
-          st.state = 'wait';
-          refreshStatus();
-          await waitForRoomChange(1100, signal);
-          continue;
-        }
-
-        // Snapshot latest seen seq BEFORE generating so messages arriving DURING our turn wake us again
-        const seenBefore = roomSeq;
-        st.lastReadSeq = seenBefore;
+        // Snapshot latest finished seq BEFORE calling API
+        const finishedBefore = roomLog.reduce((mx, m) => (!m.streaming && !m.error ? Math.max(mx, m.seq || 0) : mx), 0);
+        st.lastReadSeq = Math.max(st.lastReadSeq, finishedBefore);
         st.state = 'busy';
+        st.note = '';
         st.turns += 1;
         totalAgentMsgs += 1;
         refreshStatus();
@@ -1191,10 +1219,10 @@
         scrollFeedIfNearBottom(true);
 
         const sys = [
-          'Ты участвуешь в живом параллельном чате нескольких ИИ-моделей. Твоё имя в чате: ' + ag.name + '.',
-          ag.role ? ('Заданная роль: ' + ag.role + '.') : 'Отдельной роли нет — ориентируйся на цели пользователя в чате.',
-          'Участники работают одновременно, без строгой очереди: читай, что пишут другие, спорь по существу, исправляй ошибки, дополняй, договаривайся о решении.',
-          'Пиши компактно и по делу. Файлы выводи блоком ```file:имя.расширение или через create_file.',
+          'Ты участвуешь в умном совместном чате нескольких ИИ-моделей. Твоё имя: ' + ag.name + '.',
+          ag.role ? ('Заданная роль: ' + ag.role + '.') : 'Отдельной роли нет — работай на общую цель пользователя.',
+          'Главное правило: прежде чем писать, осмысли завершённые ответы коллег выше. Не повторяй чужой текст — дополняй, проверяй, поправляй ошибки или бери следующую часть задачи.',
+          'Пиши ёмко и по делу. Файлы оформляй блоком ```file:имя.расширение или через create_file.',
           roomCfg.useTools
             ? 'Доступны: web_search, open_url (offset/limit), create_file' + (typeof hasBrowser === 'function' && hasBrowser() ? ' и браузер browser_*.' : '.')
             : 'Работай без внешних инструментов.'
@@ -1210,72 +1238,170 @@
           });
         };
 
-        try {
-          const res = await runModelLoop({
-            model: ag.model,
-            effort: ag.effort,
-            systemPromptText: sys,
-            messages: [{ role: 'user', content: buildPromptForAgent(ag.name, ag.id, rosterNames) }],
-            useTools: roomCfg.useTools,
-            maxSteps: roomCfg.useTools ? 6 : 1,
-            signal,
-            canOpen: allowUrl,
-            discoveredUrls,
-            el: card,
-            onActivity: acts => {
-              entry.activity = acts.slice();
-              scheduleCard(true);
-            },
-            onContent: (txt, isLive) => {
-              entry.content = txt;
-              scheduleCard(isLive);
-            }
-          });
-          if (raf) { cancelAnimationFrame(raf); raf = 0; }
-          entry.streaming = false;
-          const clean = (res.content || '').trim();
-          const isPass = /^\[?(готово|пас|done|pass)\]?\.?$/i.test(clean);
-          entry.activity.forEach(a => { a.done = true; });
-          st.hasSpoken = true;
-
-          if (isPass) {
-            // Remove quiet pass card so feed stays clean, stay ready for new user comments while room runs
-            const pos = roomLog.indexOf(entry);
-            if (pos >= 0) roomLog.splice(pos, 1);
-            card.remove();
-            st.state = 'done';
-            st.lastReadSeq = Math.max(st.lastReadSeq, roomSeq);
-            refreshStatus();
-            notifyRoomChange();
-            saveLog();
-            const stillActive = agentStates.some(o => o.id !== ag.id && o.state === 'busy');
-            if (!stillActive) return;
-            await waitForRoomChange(1500, signal);
-            continue;
+        let lastErr = null;
+        for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+          if (signal.aborted) {
+            const abortErr = new Error('aborted');
+            abortErr.name = 'AbortError';
+            lastErr = abortErr;
+            break;
           }
+          if (attempt > 0) {
+            entry.content = '';
+            entry.activity = [];
+            st.note = 'повтор ' + attempt + '/' + MAX_RETRIES;
+            updateMsgCard(card, entry, true);
+            refreshStatus();
+            await waitForRoomChange(1600 * attempt, signal);
+            if (signal.aborted) break;
+          }
+          try {
+            const res = await runModelLoop({
+              model: ag.model,
+              effort: ag.effort,
+              systemPromptText: sys,
+              messages: [{ role: 'user', content: buildPromptForAgent(ag.name, ag.id, rosterNames, agentStates) }],
+              useTools: roomCfg.useTools,
+              maxSteps: roomCfg.useTools ? 6 : 1,
+              signal,
+              canOpen: allowUrl,
+              discoveredUrls,
+              el: card,
+              onActivity: acts => {
+                entry.activity = acts.slice();
+                scheduleCard(true);
+              },
+              onContent: (txt, isLive) => {
+                entry.content = txt;
+                scheduleCard(isLive);
+              }
+            });
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            entry.streaming = false;
+            st.note = '';
+            const clean = (res.content || '').trim();
+            const isPass = /^\[?(готово|пас|done|pass)\]?\.?$/i.test(clean);
+            entry.activity.forEach(a => { a.done = true; });
+            st.hasSpoken = true;
 
-          entry.content = clean || '_Пустой ответ._';
-          entry.seq = nextSeq(); // bump seq so peers see this finished message as fresh
-          updateMsgCard(card, entry, false);
-          saveLog();
-          notifyRoomChange();
-        } catch (e) {
-          if (raf) { cancelAnimationFrame(raf); raf = 0; }
-          entry.streaming = false;
-          if (e.name === 'AbortError') {
-            entry.content = entry.content || '_Остановлено._';
+            if (isPass) {
+              const pos = roomLog.indexOf(entry);
+              if (pos >= 0) roomLog.splice(pos, 1);
+              card.remove();
+              st.passed = true;
+              st.lastReadSeq = Math.max(st.lastReadSeq, roomSeq);
+              saveLog();
+              return 'pass';
+            }
+
+            st.passed = false;
+            entry.content = clean || '_Пустой ответ._';
+            entry.seq = nextSeq();
             updateMsgCard(card, entry, false);
+            saveLog();
+            return 'ok';
+          } catch (e) {
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            lastErr = e;
+            if (e.name === 'AbortError') break;
+            if (attempt < MAX_RETRIES && isRetryableError(e)) continue;
+            break;
+          }
+        }
+
+        entry.streaming = false;
+        st.note = '';
+        if (lastErr && lastErr.name === 'AbortError') {
+          entry.content = entry.content || '_Остановлено._';
+          updateMsgCard(card, entry, false);
+          return 'abort';
+        }
+        entry.error = typeof humanError === 'function' ? humanError(lastErr) : ((lastErr && lastErr.message) || 'ошибка');
+        updateMsgCard(card, entry, false);
+        st.state = 'err';
+        saveLog();
+        return 'err';
+      } finally {
+        releaseSlot();
+      }
+    };
+
+    const runWorker = async (ag, st, idx) => {
+      // Opening phase: run in gentle pairs so later agents read earlier finished thoughts!
+      const waveDelay = Math.floor(idx / MAX_CONCURRENT) * 900 + (idx % MAX_CONCURRENT) * 280;
+      if (waveDelay > 0) await waitForRoomChange(waveDelay, signal);
+
+      while (!signal.aborted) {
+        if (!st.hasSpoken) {
+          // Ensure earlier wave finishes when possible so 3rd/4th/5th agents read real context
+          const r = await executeTurn(ag, st);
+          if (r === 'abort' || r === 'err') {
+            if (r !== 'err') st.state = 'done';
+            refreshStatus();
+            return;
+          }
+          st.state = 'wait';
+          refreshStatus();
+          continue;
+        }
+
+        if (maxMsgs > 0 && totalAgentMsgs >= maxMsgs) {
+          st.state = 'done';
+          refreshStatus();
+          return;
+        }
+
+        // Wait until at least all non-failed peers have completed their opening pass
+        const silentPeers = agentStates.filter(o => o.id !== ag.id && !o.hasSpoken && o.state !== 'err');
+        if (silentPeers.length > 0) {
+          st.state = 'wait';
+          refreshStatus();
+          await waitForRoomChange(900, signal);
+          continue;
+        }
+
+        // Wake only for new FINISHED peer messages or user comments
+        const latestComment = roomLog.reduce((mx, m) => (m.kind === 'comment' ? Math.max(mx, m.seq || 0) : mx), userCommentSeq);
+        if (latestComment > st.lastReadSeq) {
+          st.passed = false;
+        }
+        const hasNewFinished = roomLog.some(m =>
+          !m.streaming && !m.error && m.agentId !== ag.id && (m.seq || 0) > st.lastReadSeq
+        );
+
+        if (!hasNewFinished || (st.passed && latestComment <= st.lastReadSeq)) {
+          const othersBusy = agentStates.some(o => o.id !== ag.id && o.state === 'busy');
+          if (!othersBusy) {
             st.state = 'done';
             refreshStatus();
             return;
           }
-          entry.error = typeof humanError === 'function' ? humanError(e) : (e.message || 'ошибка');
-          updateMsgCard(card, entry, false);
-          st.state = 'err';
-          saveLog();
-          notifyRoomChange();
+          st.state = 'wait';
+          refreshStatus();
+          await waitForRoomChange(1000, signal);
+          continue;
+        }
+
+        // Brief pause so multiple fast replies finish together before reading
+        await waitForRoomChange(350, signal);
+        if (signal.aborted) break;
+
+        // Avoid pointless infinite ping-pong: max 2 follow-up replies per agent without a new user comment
+        const r = await executeTurn(ag, st);
+        if (r === 'abort' || r === 'err' || r === 'limit') {
+          if (r !== 'err') st.state = 'done';
           refreshStatus();
           return;
+        }
+        if (r === 'pass') {
+          st.state = 'done';
+          refreshStatus();
+          const othersStillActive = agentStates.some(o => o.id !== ag.id && o.state === 'busy');
+          if (!othersStillActive) return;
+          await waitForRoomChange(1200, signal);
+        } else {
+          st.state = 'wait';
+          refreshStatus();
         }
       }
       st.state = 'done';

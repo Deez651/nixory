@@ -7,27 +7,31 @@
   const PROVIDERS = {
     openai: {
       label: 'OpenAI',
-      color: '#5ed9a8',
-      bg: 'rgba(94,217,168,0.14)',
-      svg: '<path d="M12 3.2c2.2 0 4.1 1.4 4.8 3.4 2.1.2 3.9 1.7 4.4 3.8.6 2.3-.4 4.7-2.4 6 .1 2.2-1 4.3-3 5.2-2.1 1-4.5.7-6.3-.8-2 .9-4.4.6-6-.9-1.7-1.6-2.2-4-1.3-6.1-1.3-1.8-1.5-4.3-.4-6.3 1.1-2 3.3-3.1 5.5-2.8C8.3 3.7 10.1 3.2 12 3.2z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M12 3.4v5.9M19.2 8.2l-5 2.9M19.2 15.8l-5-2.9M12 20.6v-5.9M4.8 15.8l5-2.9M4.8 8.2l5 2.9" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
+      color: '#f5f5f5',
+      bg: 'rgba(255,255,255,0.08)',
+      img: 'icons/openai.png',
+      svg: '<path d="M12 3.2c2.2 0 4.1 1.4 4.8 3.4 2.1.2 3.9 1.7 4.4 3.8.6 2.3-.4 4.7-2.4 6 .1 2.2-1 4.3-3 5.2-2.1 1-4.5.7-6.3-.8-2 .9-4.4.6-6-.9-1.7-1.6-2.2-4-1.3-6.1-1.3-1.8-1.5-4.3-.4-6.3 1.1-2 3.3-3.1 5.5-2.8C8.3 3.7 10.1 3.2 12 3.2z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.5" fill="none"/>'
     },
     claude: {
       label: 'Claude',
       color: '#e59a6a',
-      bg: 'rgba(229,154,106,0.15)',
-      svg: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M7.5 4.2l9 15.6M16.5 4.2l-9 15.6M3 12h18" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".68"/>'
+      bg: 'transparent',
+      img: 'icons/claude.png',
+      svg: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>'
     },
     gemini: {
       label: 'Gemini',
       color: '#6ca8ff',
-      bg: 'rgba(108,168,255,0.16)',
+      bg: 'transparent',
+      img: 'icons/gemini.png',
       svg: '<path d="M12 2.5C12.7 7.6 16.4 11.3 21.5 12C16.4 12.7 12.7 16.4 12 21.5C11.3 16.4 7.6 12.7 2.5 12C7.6 11.3 11.3 7.6 12 2.5Z" fill="currentColor"/>'
     },
     deepseek: {
       label: 'DeepSeek',
-      color: '#5ca0ff',
-      bg: 'rgba(92,160,255,0.15)',
-      svg: '<path d="M4 13.5c1.8-4.2 6-6.5 10.6-5.6 2.1.4 3.8 1.5 4.9 3.1.9-.6 1.8-.9 2.5-.8-.2 1.8-1 3.3-2.2 4.3-.9 3.2-4.1 5.3-7.7 5.3-4.6 0-8.1-2.6-8.1-6.3z" fill="currentColor" opacity=".92"/><circle cx="15.2" cy="11.4" r="1.15" fill="#0b0b0a"/><path d="M6.8 15.2c1.8 1.1 4.2 1.4 6.5.8" stroke="#0b0b0a" stroke-width="1.2" stroke-linecap="round" fill="none"/>'
+      color: '#4d6bfe',
+      bg: 'transparent',
+      img: 'icons/deepseek.png',
+      svg: '<path d="M4 13.5c1.8-4.2 6-6.5 10.6-5.6 2.1.4 3.8 1.5 4.9 3.1.9-.6 1.8-.9 2.5-.8-.2 1.8-1 3.3-2.2 4.3-.9 3.2-4.1 5.3-7.7 5.3-4.6 0-8.1-2.6-8.1-6.3z" fill="currentColor"/>'
     },
     llama: {
       label: 'Meta',
@@ -44,8 +48,9 @@
     qwen: {
       label: 'Qwen',
       color: '#9c82ff',
-      bg: 'rgba(156,130,255,0.16)',
-      svg: '<path d="M12 3L20 7.6v8.8L12 21l-8-4.6V7.6L12 3z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M12 7.5l4 2.3v4.4L12 16.5l-4-2.3V9.8L12 7.5z" fill="currentColor" opacity=".82"/><path d="M15 15l4.2 3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+      bg: 'transparent',
+      img: 'icons/qwen.png',
+      svg: '<path d="M12 3L20 7.6v8.8L12 21l-8-4.6V7.6L12 3z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>'
     },
     grok: {
       label: 'Grok',
@@ -156,14 +161,21 @@
       tag,
       color,
       bg,
+      img: p.img || '',
       svg: p.svg
     };
   };
 
   window.modelIcon = function (modelId, size) {
     const px = size || 22;
-    const inner = Math.round(px * 0.62);
     const meta = window.modelMeta(modelId);
+    if (meta.img) {
+      const imgPx = Math.round(px * (meta.provider === 'deepseek' ? 0.98 : meta.provider === 'openai' ? 0.88 : 0.92));
+      return '<span class="m-ic m-ic-img" style="width:' + px + 'px;height:' + px + 'px;background:transparent" aria-hidden="true">' +
+        '<img src="' + meta.img + '" alt="" width="' + imgPx + '" height="' + imgPx + '" draggable="false">' +
+        '</span>';
+    }
+    const inner = Math.round(px * 0.62);
     const r = Math.max(5, Math.round(px * 0.3));
     return '<span class="m-ic" style="width:' + px + 'px;height:' + px + 'px;border-radius:' + r + 'px;color:' + meta.color + ';background:' + meta.bg + '" aria-hidden="true">' +
       '<svg width="' + inner + '" height="' + inner + '" viewBox="0 0 24 24" fill="none">' + meta.svg + '</svg>' +
@@ -180,8 +192,9 @@
     style.textContent = `
       .m-ic{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;vertical-align:middle}
       .m-ic svg{display:block;flex-shrink:0}
+      .m-ic-img img{display:block;object-fit:contain;pointer-events:none;user-select:none}
 
-      .bs-scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.62);backdrop-filter:blur(4px);display:none;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .18s ease}
+      .bs-scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.74);display:none;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .18s ease}
       .bs-scrim.open{display:flex;opacity:1}
       .bs-sheet{width:100%;max-width:520px;max-height:78dvh;background:var(--bg2);border:1px solid var(--line2);border-bottom:0;border-radius:22px 22px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -18px 48px rgba(0,0,0,.55);transform:translateY(14px);transition:transform .2s cubic-bezier(.22,1,.36,1)}
       .bs-scrim.open .bs-sheet{transform:translateY(0)}
@@ -311,7 +324,9 @@
     host.appendChild(mk('all', 'Все ' + allModels.length, ''));
     keys.forEach(k => {
       const p = PROVIDERS[k] || PROVIDERS.other;
-      const mini = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="color:' + p.color + '">' + p.svg + '</svg>';
+      const mini = p.img
+        ? '<img src="' + p.img + '" alt="" width="13" height="13" style="object-fit:contain;display:block;flex-shrink:0" draggable="false">'
+        : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="color:' + p.color + '">' + p.svg + '</svg>';
       host.appendChild(mk(k, p.label, mini));
     });
   }
